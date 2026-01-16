@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/velocitools.iml" filepath="$PROJECT_DIR$/velocitools.iml" />
+      <module fileurl="file://$PROJECT_DIR$/velocitools-common/velocitools-common.iml" filepath="$PROJECT_DIR$/velocitools-common/velocitools-common.iml" />
+      <module fileurl="file://$PROJECT_DIR$/velocitools-bukkit/velocitools-common (2).iml" filepath="$PROJECT_DIR$/velocitools-bukkit/velocitools-common (2).iml" />
+      <module fileurl="file://$PROJECT_DIR$/velocitools-velocity/velocitools-velocity.iml" filepath="$PROJECT_DIR$/velocitools-velocity/velocitools-velocity.iml" />
+    </modules>
+  </component>
+</project>

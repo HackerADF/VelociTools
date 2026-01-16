@@ -1,0 +1,8 @@
+{
+  "id": "velocitools",
+  "name": "VelociTools",
+  "version": "1.0.0",
+  "main": "dev.adf.VelociTools.velocity.VelociToolsVelocity",
+  "authors": ["ADF"],
+  "dependencies": []
+}

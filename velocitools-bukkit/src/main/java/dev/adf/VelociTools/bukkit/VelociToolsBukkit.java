@@ -1,0 +1,74 @@
+package dev.adf.VelociTools.bukkit;
+
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import dev.adf.VelociTools.common.util.Json;
+import dev.adf.VelociTools.common.config.VelociToolsConfig;
+import dev.adf.VelociTools.common.proto.MessageEnvelope;
+import dev.adf.VelociTools.common.proto.Protocol;
+import dev.adf.VelociTools.common.util.ConfigIO;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListener {
+    private VelociToolsConfig cfg;
+
+    public static final String CHANNEL = "velocitools:main";
+    private final AtomicReference<NetworkSnapshot> cache = new AtomicReference<>(new NetworkSnapshot());
+
+    @Override
+    public void onEnable() {
+        cfg = ConfigIO.loadOrCreate(getDataFolder());
+
+        getServer().getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+
+        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            new VelociToolsExpansion(this).register();
+            getLogger().info("Registered PlaceholderAPI expansion: velocitools");
+        } else {
+            getLogger().warning("PlaceholderAPI not found; placeholders disabled.");
+        }
+
+        if ("CHANGE_ME_LONG_RANDOM_SECRET".equals(cfg.secret)) {
+            getLogger().warning("VelociTools secret is default! Change plugins/VelociTools/config.json on ALL servers + proxy.");
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        getServer().getMessenger().unregisterIncomingPluginChannel(this, CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, CHANNEL);
+    }
+
+    public NetworkSnapshot snapshot() {
+        return cache.get();
+    }
+
+    @Override
+    public void onPluginMessageReceived(String channel, org.bukkit.entity.Player player, byte[] message) {
+        if (!CHANNEL.equalsIgnoreCase(channel)) return;
+        if (cfg == null) return;
+
+        try {
+            String json = new String(message, StandardCharsets.UTF_8);
+            MessageEnvelope env = Json.GSON.fromJson(json, MessageEnvelope.class);
+            if (env == null) return;
+
+            boolean ok = Protocol.verify(env, cfg.secret, cfg.replayWindowSeconds);
+            if (!ok) return;
+
+            if (!Protocol.TYPE_SNAPSHOT_PUSH.equalsIgnoreCase(env.type)) return;
+
+            NetworkSnapshot snap = Json.GSON.fromJson(env.payloadJson, NetworkSnapshot.class);
+            if (snap != null) cache.set(snap);
+
+        } catch (Exception ex) {
+            getLogger().warning("Failed to process message: " + ex.getMessage());
+        }
+    }
+}

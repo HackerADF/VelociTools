@@ -1,0 +1,9 @@
+name: VelociTools
+version: '0.0.1'
+main: dev.adf.velociTools.VelociTools
+api-version: '1.21'
+prefix: Awesome Chat
+load: STARTUP
+authors: [ ADF ]
+description: A highly customizeable chat formatting plugin.
+website: adfindustries.org
