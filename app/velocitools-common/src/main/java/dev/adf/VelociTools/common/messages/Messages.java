@@ -116,6 +116,11 @@ public final class Messages {
                   broadcast:
                     sent: "&aBroadcast sent to all servers."
                     usage: "&cUsage: /vt broadcast <message>"
+                  list:
+                    header: "&6&lOnline Players &8({total})"
+                    server: " &e{name} &8({count}): &f{players}"
+                    empty_server: " &e{name} &8(0)"
+                    no_players: "&7No players online."
 
                 broadcast:
                   format: "&8[&6Broadcast&8] &f{message}"

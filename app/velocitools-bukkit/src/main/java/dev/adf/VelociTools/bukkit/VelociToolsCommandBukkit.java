@@ -1,5 +1,6 @@
 package dev.adf.VelociTools.bukkit;
 
+import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -31,6 +32,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         switch (args[0].toLowerCase()) {
             case "status" -> handleStatus(sender);
             case "servers" -> handleServers(sender);
+            case "list" -> handleList(sender);
             case "find" -> handleFind(sender, args);
             case "reload" -> handleReload(sender);
             default -> sendUsage(sender);
@@ -42,6 +44,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "VelociTools Commands");
         sender.sendMessage(ChatColor.YELLOW + " /vt status" + ChatColor.GRAY + " - Network overview");
         sender.sendMessage(ChatColor.YELLOW + " /vt servers" + ChatColor.GRAY + " - Per-server player counts");
+        sender.sendMessage(ChatColor.YELLOW + " /vt list" + ChatColor.GRAY + " - All players grouped by server");
         sender.sendMessage(ChatColor.YELLOW + " /vt find <player>" + ChatColor.GRAY + " - Find which server a player is on");
         sender.sendMessage(ChatColor.YELLOW + " /vt reload" + ChatColor.GRAY + " - Reload configuration and messages");
     }
@@ -97,6 +100,45 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.GRAY + " Total: " + snap.globalOnline);
     }
 
+    private void handleList(CommandSender sender) {
+        if (!sender.hasPermission("velocitools.command.list")) {
+            sender.sendMessage(ChatColor.RED + "No permission.");
+            return;
+        }
+
+        NetworkSnapshot snap = plugin.snapshot();
+        Messages msgs = plugin.messages();
+        if (snap == null || snap.serverPlayers == null || msgs == null) {
+            sender.sendMessage(ChatColor.RED + "No network data available yet.");
+            return;
+        }
+
+        String header = msgs.get("commands.list.header", "total", String.valueOf(snap.globalOnline));
+        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', header));
+
+        if (snap.serverPlayers.isEmpty()) {
+            sender.sendMessage(ChatColor.translateAlternateColorCodes('&',
+                    msgs.get("commands.list.no_players")));
+            return;
+        }
+
+        snap.serverPlayers.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue().size(), a.getValue().size()))
+                .forEach(entry -> {
+                    java.util.List<String> players = entry.getValue();
+                    String line;
+                    if (players.isEmpty()) {
+                        line = msgs.get("commands.list.empty_server", "name", entry.getKey());
+                    } else {
+                        line = msgs.get("commands.list.server",
+                                "name", entry.getKey(),
+                                "count", String.valueOf(players.size()),
+                                "players", String.join(", ", players));
+                    }
+                    sender.sendMessage(ChatColor.translateAlternateColorCodes('&', line));
+                });
+    }
+
     private void handleFind(CommandSender sender, String[] args) {
         if (!sender.hasPermission("velocitools.command.find")) {
             sender.sendMessage(ChatColor.RED + "No permission.");
@@ -143,7 +185,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
-            return Stream.of("status", "servers", "find", "reload")
+            return Stream.of("status", "servers", "list", "find", "reload")
                     .filter(s -> s.startsWith(partial))
                     .collect(Collectors.toList());
         }

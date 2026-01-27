@@ -5,9 +5,11 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import dev.adf.VelociTools.common.messages.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +36,7 @@ public class VelociToolsCommand implements SimpleCommand {
         switch (args[0].toLowerCase()) {
             case "status" -> handleStatus(invocation);
             case "servers" -> handleServers(invocation);
+            case "list" -> handleList(invocation);
             case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
             case "broadcast" -> handleBroadcast(invocation, args);
@@ -51,6 +54,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt servers", NamedTextColor.YELLOW)
                         .append(Component.text(" - Per-server player counts", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt list", NamedTextColor.YELLOW)
+                        .append(Component.text(" - All players grouped by server", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt find <player>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Find which server a player is on", NamedTextColor.GRAY)));
@@ -114,6 +120,42 @@ public class VelociToolsCommand implements SimpleCommand {
 
         invocation.source().sendMessage(
                 Component.text(" Total: " + snap.globalOnline, NamedTextColor.GRAY));
+    }
+
+    private void handleList(Invocation invocation) {
+        if (!invocation.source().hasPermission("velocitools.command.list")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        NetworkSnapshot snap = plugin.buildSnapshot();
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+
+        String header = msgs.get("commands.list.header", "total", String.valueOf(snap.globalOnline));
+        invocation.source().sendMessage(legacy.deserialize(header));
+
+        if (snap.serverPlayers == null || snap.serverPlayers.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(msgs.get("commands.list.no_players")));
+            return;
+        }
+
+        snap.serverPlayers.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue().size(), a.getValue().size()))
+                .forEach(entry -> {
+                    List<String> players = entry.getValue();
+                    if (players.isEmpty()) {
+                        String line = msgs.get("commands.list.empty_server", "name", entry.getKey());
+                        invocation.source().sendMessage(legacy.deserialize(line));
+                    } else {
+                        String line = msgs.get("commands.list.server",
+                                "name", entry.getKey(),
+                                "count", String.valueOf(players.size()),
+                                "players", String.join(", ", players));
+                        invocation.source().sendMessage(legacy.deserialize(line));
+                    }
+                });
     }
 
     private void handleFind(Invocation invocation, String[] args) {
@@ -264,7 +306,7 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "find", "history", "broadcast", "reload")
+                    Stream.of("status", "servers", "list", "find", "history", "broadcast", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
