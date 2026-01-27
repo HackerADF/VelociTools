@@ -6,6 +6,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.messages.PlaceholderFormats;
+import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import dev.adf.VelociTools.common.model.StaffAlert;
 import dev.adf.VelociTools.common.util.Json;
@@ -101,6 +102,20 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
         }
     }
 
+    private void broadcastMessage(Broadcast bc) {
+        if (bc.message == null || messages == null) return;
+
+        String format = messages.get("broadcast.format");
+        String raw = format.replace("{message}", bc.message)
+                .replace("{sender}", bc.sender != null ? bc.sender : "Server");
+
+        String formatted = ChatColor.translateAlternateColorCodes('&', raw);
+
+        for (org.bukkit.entity.Player p : Bukkit.getOnlinePlayers()) {
+            p.sendMessage(formatted);
+        }
+    }
+
     @Override
     public void onPluginMessageReceived(String channel, org.bukkit.entity.Player player, byte[] message) {
         if (!CHANNEL.equalsIgnoreCase(channel)) return;
@@ -120,6 +135,9 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
             } else if (Protocol.TYPE_STAFF_ALERT.equalsIgnoreCase(env.type)) {
                 StaffAlert alert = Json.GSON.fromJson(env.payloadJson, StaffAlert.class);
                 if (alert != null) broadcastStaffAlert(alert);
+            } else if (Protocol.TYPE_BROADCAST.equalsIgnoreCase(env.type)) {
+                Broadcast bc = Json.GSON.fromJson(env.payloadJson, Broadcast.class);
+                if (bc != null) broadcastMessage(bc);
             }
 
         } catch (Exception ex) {

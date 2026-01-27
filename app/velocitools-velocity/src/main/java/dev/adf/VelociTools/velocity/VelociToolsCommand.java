@@ -3,6 +3,7 @@ package dev.adf.VelociTools.velocity;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
+import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -35,6 +36,7 @@ public class VelociToolsCommand implements SimpleCommand {
             case "servers" -> handleServers(invocation);
             case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
+            case "broadcast" -> handleBroadcast(invocation, args);
             case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
         }
@@ -55,6 +57,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt history <player>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Player connection history", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt broadcast <message>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Broadcast to all servers", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt reload", NamedTextColor.YELLOW)
                         .append(Component.text(" - Reload configuration and messages", NamedTextColor.GRAY)));
@@ -198,6 +203,28 @@ public class VelociToolsCommand implements SimpleCommand {
         }
     }
 
+    private void handleBroadcast(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.broadcast")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        if (args.length < 2) {
+            invocation.source().sendMessage(
+                    Component.text("Usage: /vt broadcast <message>", NamedTextColor.RED));
+            return;
+        }
+
+        String message = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        String senderName = (invocation.source() instanceof Player p)
+                ? p.getUsername() : "Console";
+
+        plugin.sendBroadcast(new Broadcast(message, senderName));
+        invocation.source().sendMessage(
+                Component.text("Broadcast sent to all servers.", NamedTextColor.GREEN));
+    }
+
     private void handleReload(Invocation invocation) {
         if (!invocation.source().hasPermission("velocitools.command.reload")) {
             invocation.source().sendMessage(
@@ -237,7 +264,7 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "find", "history", "reload")
+                    Stream.of("status", "servers", "find", "history", "broadcast", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }

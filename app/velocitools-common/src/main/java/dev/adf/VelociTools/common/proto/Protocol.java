@@ -7,6 +7,7 @@ public final class Protocol {
 
     public static final String TYPE_SNAPSHOT_PUSH = "SNAPSHOT_PUSH";
     public static final String TYPE_STAFF_ALERT = "STAFF_ALERT";
+    public static final String TYPE_BROADCAST = "BROADCAST";
 
     public static String signBase(MessageEnvelope env) {
         return env.type + "|" + env.ts + "|" + (env.payloadJson == null ? "" : env.payloadJson);

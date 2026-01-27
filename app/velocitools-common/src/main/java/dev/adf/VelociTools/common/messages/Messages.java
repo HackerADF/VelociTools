@@ -113,6 +113,12 @@ public final class Messages {
                     more: " &8... and {count} more"
                     no_history: "&cNo history found for '{player}'."
                     usage: "&cUsage: /vt history <player>"
+                  broadcast:
+                    sent: "&aBroadcast sent to all servers."
+                    usage: "&cUsage: /vt broadcast <message>"
+
+                broadcast:
+                  format: "&8[&6Broadcast&8] &f{message}"
                 """;
     }
 }

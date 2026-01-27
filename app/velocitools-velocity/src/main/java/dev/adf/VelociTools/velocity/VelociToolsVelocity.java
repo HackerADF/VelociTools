@@ -11,6 +11,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
 import dev.adf.VelociTools.common.messages.Messages;
+import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import dev.adf.VelociTools.common.model.StaffAlert;
 import dev.adf.VelociTools.common.util.Json;
@@ -155,6 +156,17 @@ public class VelociToolsVelocity {
 
         String payloadJson = Json.GSON.toJson(alert);
         MessageEnvelope env = new MessageEnvelope(Protocol.TYPE_STAFF_ALERT, payloadJson);
+        Protocol.sign(env, cfg.secret);
+
+        byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
+        proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+    }
+
+    void sendBroadcast(Broadcast broadcast) {
+        if (cfg == null) return;
+
+        String payloadJson = Json.GSON.toJson(broadcast);
+        MessageEnvelope env = new MessageEnvelope(Protocol.TYPE_BROADCAST, payloadJson);
         Protocol.sign(env, cfg.secret);
 
         byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
