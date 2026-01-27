@@ -1,0 +1,219 @@
+package dev.adf.VelociTools.velocity;
+
+import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class VelociToolsCommand implements SimpleCommand {
+
+    private final VelociToolsVelocity plugin;
+
+    public VelociToolsCommand(VelociToolsVelocity plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public void execute(Invocation invocation) {
+        String[] args = invocation.arguments();
+
+        if (args.length == 0) {
+            sendUsage(invocation);
+            return;
+        }
+
+        switch (args[0].toLowerCase()) {
+            case "status" -> handleStatus(invocation);
+            case "servers" -> handleServers(invocation);
+            case "history" -> handleHistory(invocation, args);
+            default -> sendUsage(invocation);
+        }
+    }
+
+    private void sendUsage(Invocation invocation) {
+        invocation.source().sendMessage(
+                Component.text("VelociTools Commands", NamedTextColor.GOLD, TextDecoration.BOLD));
+        invocation.source().sendMessage(
+                Component.text(" /vt status", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Network overview", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt servers", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Per-server player counts", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt history <player>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Player connection history", NamedTextColor.GRAY)));
+    }
+
+    private void handleStatus(Invocation invocation) {
+        if (!invocation.source().hasPermission("velocitools.command.status")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        NetworkSnapshot snap = plugin.buildSnapshot();
+
+        invocation.source().sendMessage(
+                Component.text("Network Status", NamedTextColor.GOLD, TextDecoration.BOLD));
+        invocation.source().sendMessage(
+                Component.text(" Online: ", NamedTextColor.GRAY)
+                        .append(Component.text(snap.globalOnline, NamedTextColor.WHITE)));
+        invocation.source().sendMessage(
+                Component.text(" Servers: ", NamedTextColor.GRAY)
+                        .append(Component.text(snap.serverOnline.size(), NamedTextColor.WHITE)));
+        invocation.source().sendMessage(
+                Component.text(" Staff: ", NamedTextColor.GRAY)
+                        .append(Component.text(snap.onlineStaff.size(), NamedTextColor.WHITE))
+                        .append(Component.text(snap.onlineStaff.isEmpty() ? "" :
+                                " (" + String.join(", ", snap.onlineStaff) + ")", NamedTextColor.DARK_GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" Uptime: ", NamedTextColor.GRAY)
+                        .append(Component.text(formatDuration(snap.proxyUptimeMs), NamedTextColor.WHITE)));
+    }
+
+    private void handleServers(Invocation invocation) {
+        if (!invocation.source().hasPermission("velocitools.command.servers")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        NetworkSnapshot snap = plugin.buildSnapshot();
+
+        invocation.source().sendMessage(
+                Component.text("Server List", NamedTextColor.GOLD, TextDecoration.BOLD));
+
+        snap.serverOnline.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .forEach(entry -> invocation.source().sendMessage(
+                        Component.text(" " + entry.getKey(), NamedTextColor.YELLOW)
+                                .append(Component.text(" - ", NamedTextColor.DARK_GRAY))
+                                .append(Component.text(entry.getValue() + " player" +
+                                        (entry.getValue() != 1 ? "s" : ""), NamedTextColor.WHITE))));
+
+        invocation.source().sendMessage(
+                Component.text(" Total: " + snap.globalOnline, NamedTextColor.GRAY));
+    }
+
+    private void handleHistory(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.history")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        if (args.length < 2) {
+            invocation.source().sendMessage(
+                    Component.text("Usage: /vt history <player>", NamedTextColor.RED));
+            return;
+        }
+
+        String target = args[1];
+
+        // Find UUID by name from online players first
+        Optional<Player> onlinePlayer = plugin.getProxy().getPlayer(target);
+        UUID targetUuid = onlinePlayer.map(Player::getUniqueId).orElse(null);
+
+        if (targetUuid == null) {
+            // Try searching history keys by checking all tracked players
+            // (player may have disconnected but history is still in memory)
+            targetUuid = plugin.findUuidByName(target);
+        }
+
+        if (targetUuid == null) {
+            invocation.source().sendMessage(
+                    Component.text("No history found for '" + target + "'.", NamedTextColor.RED));
+            return;
+        }
+
+        Deque<String> entries = plugin.getHistory(targetUuid);
+        if (entries == null || entries.isEmpty()) {
+            invocation.source().sendMessage(
+                    Component.text("No history entries for '" + target + "'.", NamedTextColor.RED));
+            return;
+        }
+
+        invocation.source().sendMessage(
+                Component.text("History for " + target, NamedTextColor.GOLD, TextDecoration.BOLD)
+                        .append(Component.text(" (" + entries.size() + " entries)", NamedTextColor.DARK_GRAY)));
+
+        int shown = 0;
+        for (String entry : entries) {
+            if (shown >= 20) {
+                invocation.source().sendMessage(
+                        Component.text(" ... and " + (entries.size() - 20) + " more", NamedTextColor.DARK_GRAY));
+                break;
+            }
+            invocation.source().sendMessage(formatHistoryEntry(entry));
+            shown++;
+        }
+    }
+
+    private Component formatHistoryEntry(String entry) {
+        // Format: "connect:serverName@2024-01-01T00:00:00Z" or "disconnect@2024-01-01T00:00:00Z"
+        if (entry.startsWith("connect:")) {
+            String rest = entry.substring("connect:".length());
+            int at = rest.indexOf('@');
+            String server = at >= 0 ? rest.substring(0, at) : rest;
+            String time = at >= 0 ? rest.substring(at + 1) : "";
+            return Component.text(" + ", NamedTextColor.GREEN)
+                    .append(Component.text(server, NamedTextColor.WHITE))
+                    .append(Component.text(" " + time, NamedTextColor.DARK_GRAY));
+        } else if (entry.startsWith("disconnect")) {
+            int at = entry.indexOf('@');
+            String time = at >= 0 ? entry.substring(at + 1) : "";
+            return Component.text(" - ", NamedTextColor.RED)
+                    .append(Component.text("disconnected", NamedTextColor.WHITE))
+                    .append(Component.text(" " + time, NamedTextColor.DARK_GRAY));
+        }
+        return Component.text(" ? " + entry, NamedTextColor.GRAY);
+    }
+
+    @Override
+    public CompletableFuture<List<String>> suggestAsync(Invocation invocation) {
+        String[] args = invocation.arguments();
+
+        if (args.length <= 1) {
+            String partial = args.length == 1 ? args[0].toLowerCase() : "";
+            return CompletableFuture.completedFuture(
+                    Stream.of("status", "servers", "history")
+                            .filter(s -> s.startsWith(partial))
+                            .collect(Collectors.toList()));
+        }
+
+        if (args[0].equalsIgnoreCase("history") && args.length == 2) {
+            String partial = args[1].toLowerCase();
+            return CompletableFuture.completedFuture(
+                    plugin.getProxy().getAllPlayers().stream()
+                            .map(Player::getUsername)
+                            .filter(name -> name.toLowerCase().startsWith(partial))
+                            .collect(Collectors.toList()));
+        }
+
+        return CompletableFuture.completedFuture(Collections.emptyList());
+    }
+
+    @Override
+    public boolean hasPermission(Invocation invocation) {
+        return invocation.source().hasPermission("velocitools.command");
+    }
+
+    private static String formatDuration(long ms) {
+        long totalSeconds = ms / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+
+        if (hours > 0) return hours + "h " + minutes + "m " + seconds + "s";
+        if (minutes > 0) return minutes + "m " + seconds + "s";
+        return seconds + "s";
+    }
+}

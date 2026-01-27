@@ -17,6 +17,8 @@ import dev.adf.VelociTools.common.proto.MessageEnvelope;
 import dev.adf.VelociTools.common.proto.Protocol;
 import dev.adf.VelociTools.common.util.ConfigIO;
 
+import com.velocitypowered.api.command.CommandMeta;
+
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -51,6 +53,13 @@ public class VelociToolsVelocity {
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
                 .repeat(2, TimeUnit.SECONDS)
                 .schedule();
+
+        CommandMeta meta = proxy.getCommandManager()
+                .metaBuilder("vt")
+                .aliases("velocitools")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(meta, new VelociToolsCommand(this));
     }
 
     @Subscribe
@@ -77,7 +86,7 @@ public class VelociToolsVelocity {
         while (dq.size() > 50) dq.removeLast(); // cap
     }
 
-    private NetworkSnapshot buildSnapshot() {
+    NetworkSnapshot buildSnapshot() {
         NetworkSnapshot snap = new NetworkSnapshot();
         snap.proxyUptimeMs = System.currentTimeMillis() - startMs;
 
@@ -117,5 +126,22 @@ public class VelociToolsVelocity {
         proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
     }
 
-    // TODO: provide getters for history for commands
+    ProxyServer getProxy() {
+        return proxy;
+    }
+
+    Deque<String> getHistory(UUID uuid) {
+        return history.get(uuid);
+    }
+
+    UUID findUuidByName(String name) {
+        for (Map.Entry<UUID, Deque<String>> entry : history.entrySet()) {
+            Optional<com.velocitypowered.api.proxy.Player> player = proxy.getPlayer(entry.getKey());
+            if (player.isPresent() && player.get().getUsername().equalsIgnoreCase(name)) {
+                return entry.getKey();
+            }
+        }
+        // Player may be offline — check all tracked UUIDs via proxy's cache
+        return null;
+    }
 }
