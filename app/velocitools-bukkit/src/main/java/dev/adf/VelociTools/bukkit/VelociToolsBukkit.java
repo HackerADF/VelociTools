@@ -8,6 +8,7 @@ import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.messages.PlaceholderFormats;
 import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import dev.adf.VelociTools.common.model.ServerHealth;
 import dev.adf.VelociTools.common.model.StaffAlert;
 import dev.adf.VelociTools.common.util.Json;
 import dev.adf.VelociTools.common.config.VelociToolsConfig;
@@ -50,6 +51,9 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
         VelociToolsCommandBukkit cmdHandler = new VelociToolsCommandBukkit(this);
         getCommand("vt").setExecutor(cmdHandler);
         getCommand("vt").setTabCompleter(cmdHandler);
+
+        long intervalTicks = Math.max(1, cfg.pushIntervalSeconds) * 20L;
+        getServer().getScheduler().runTaskTimer(this, this::sendHealthReport, intervalTicks, intervalTicks);
     }
 
     @Override
@@ -68,6 +72,39 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
 
     public PlaceholderFormats placeholderFormats() {
         return placeholderFormats;
+    }
+
+    private void sendHealthReport() {
+        if (cfg == null) return;
+
+        // Need at least one online player to send plugin messages
+        org.bukkit.entity.Player carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        if (carrier == null) return;
+
+        Runtime rt = Runtime.getRuntime();
+        long usedMB = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
+        long maxMB = rt.maxMemory() / (1024 * 1024);
+
+        double tps = 20.0;
+        try {
+            double[] tpsValues = Bukkit.getServer().getTPS();
+            if (tpsValues.length > 0) tps = tpsValues[0]; // 1-minute average
+        } catch (Exception ignored) {
+            // Non-Paper servers may not support getTPS()
+        }
+
+        // Use Bukkit server name from server.properties (or fallback)
+        String serverName = getServer().getName();
+        // Velocity knows the server name from its config; use a sensible fallback
+        // The actual server name in Velocity's config is what matters for matching
+        ServerHealth health = new ServerHealth(serverName, Math.min(tps, 20.0), usedMB, maxMB);
+
+        String payloadJson = Json.GSON.toJson(health);
+        MessageEnvelope env = new MessageEnvelope(Protocol.TYPE_SERVER_HEALTH, payloadJson);
+        Protocol.sign(env, cfg.secret);
+
+        byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
+        carrier.sendPluginMessage(this, CHANNEL, bytes);
     }
 
     public void reloadConfig() {

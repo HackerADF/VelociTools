@@ -3,16 +3,19 @@ package dev.adf.VelociTools.velocity;
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.ServerConnectedEvent;
-import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
 import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import dev.adf.VelociTools.common.model.ServerHealth;
 import dev.adf.VelociTools.common.model.StaffAlert;
 import dev.adf.VelociTools.common.util.Json;
 import dev.adf.VelociTools.common.config.VelociToolsConfig;
@@ -42,6 +45,7 @@ public class VelociToolsVelocity {
 
     private File dataFolder;
     private final Map<UUID, Deque<String>> history = new ConcurrentHashMap<>();
+    private final Map<String, ServerHealth> healthCache = new ConcurrentHashMap<>();
 
     @Inject
     public VelociToolsVelocity(ProxyServer proxy) {
@@ -100,6 +104,33 @@ public class VelociToolsVelocity {
         }
     }
 
+    @Subscribe
+    public void onPluginMessage(PluginMessageEvent event) {
+        if (!CHANNEL.equals(event.getIdentifier())) return;
+        if (cfg == null) return;
+
+        // Only process messages from backend servers (ServerConnection), not from players
+        if (!(event.getSource() instanceof ServerConnection conn)) return;
+        event.setResult(PluginMessageEvent.ForwardResult.handled());
+
+        try {
+            String json = new String(event.getData(), StandardCharsets.UTF_8);
+            MessageEnvelope env = Json.GSON.fromJson(json, MessageEnvelope.class);
+            if (env == null) return;
+            if (!Protocol.verify(env, cfg.secret, cfg.replayWindowSeconds)) return;
+
+            if (Protocol.TYPE_SERVER_HEALTH.equalsIgnoreCase(env.type)) {
+                ServerHealth health = Json.GSON.fromJson(env.payloadJson, ServerHealth.class);
+                if (health != null) {
+                    // Use the Velocity-known server name, not the one reported by Bukkit
+                    String serverName = conn.getServerInfo().getName();
+                    health.serverName = serverName;
+                    healthCache.put(serverName, health);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void addHistory(UUID uuid, String entry) {
         history.computeIfAbsent(uuid, k -> new ArrayDeque<>()).addFirst(entry);
         Deque<String> dq = history.get(uuid);
@@ -124,6 +155,7 @@ public class VelociToolsVelocity {
         });
         snap.serverOnline = serverCounts;
         snap.serverPlayers = serverPlayers;
+        snap.serverHealth = new HashMap<>(healthCache);
 
         // "staff" example: permission check
         List<String> staff = new ArrayList<>();

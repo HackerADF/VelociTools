@@ -8,6 +8,7 @@ public class NetworkSnapshot {
     public int globalOnline;
     public Map<String, Integer> serverOnline;
     public Map<String, List<String>> serverPlayers;
+    public Map<String, ServerHealth> serverHealth;
     public long generatedAt;
     public List<String> onlineStaff;
 

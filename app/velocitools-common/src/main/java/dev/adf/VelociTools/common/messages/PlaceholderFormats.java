@@ -139,6 +139,14 @@ public final class PlaceholderFormats {
                 staff_list:
                   default: "{value}"
                   "null": ""
+
+                server_tps:
+                  default: "{value}"
+                  "null": "?"
+
+                server_memory:
+                  default: "{value}"
+                  "null": "?"
                 """;
     }
 }
