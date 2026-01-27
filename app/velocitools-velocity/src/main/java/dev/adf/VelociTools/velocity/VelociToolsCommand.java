@@ -68,8 +68,8 @@ public class VelociToolsCommand implements SimpleCommand {
                 Component.text(" /vt kick <player> [reason]", NamedTextColor.YELLOW)
                         .append(Component.text(" - Kick a player from the network", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
-                Component.text(" /vt broadcast <message>", NamedTextColor.YELLOW)
-                        .append(Component.text(" - Broadcast to all servers", NamedTextColor.GRAY)));
+                Component.text(" /vt broadcast [-s <server>] <message>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Broadcast to all/specific servers", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt reload", NamedTextColor.YELLOW)
                         .append(Component.text(" - Reload configuration and messages", NamedTextColor.GRAY)));
@@ -291,17 +291,57 @@ public class VelociToolsCommand implements SimpleCommand {
 
         if (args.length < 2) {
             invocation.source().sendMessage(
-                    Component.text("Usage: /vt broadcast <message>", NamedTextColor.RED));
+                    Component.text("Usage: /vt broadcast [-s <server>] <message>", NamedTextColor.RED));
             return;
         }
 
-        String message = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+
+        String targetServer = null;
+        int messageStart = 1;
+
+        // Parse -s <server> flag
+        if (args[1].equalsIgnoreCase("-s")) {
+            if (args.length < 4) {
+                invocation.source().sendMessage(
+                        Component.text("Usage: /vt broadcast -s <server> <message>", NamedTextColor.RED));
+                return;
+            }
+            targetServer = args[2];
+
+            // Validate server exists
+            if (plugin.getProxy().getServer(targetServer).isEmpty()) {
+                invocation.source().sendMessage(
+                        Component.text("Server '" + targetServer + "' not found.", NamedTextColor.RED));
+                return;
+            }
+
+            // Check per-server permission
+            String serverPerm = "velocitools.command.broadcast." + targetServer.toLowerCase();
+            if (!invocation.source().hasPermission("velocitools.command.broadcast.all")
+                    && !invocation.source().hasPermission(serverPerm)) {
+                invocation.source().sendMessage(
+                        Component.text("No permission to broadcast to that server.", NamedTextColor.RED));
+                return;
+            }
+
+            messageStart = 3;
+        }
+
+        String message = String.join(" ", Arrays.copyOfRange(args, messageStart, args.length));
         String senderName = (invocation.source() instanceof Player p)
                 ? p.getUsername() : "Console";
 
-        plugin.sendBroadcast(new Broadcast(message, senderName));
-        invocation.source().sendMessage(
-                Component.text("Broadcast sent to all servers.", NamedTextColor.GREEN));
+        plugin.sendBroadcast(new Broadcast(message, senderName, targetServer));
+
+        if (targetServer != null) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.broadcast.sent_server", "server", targetServer)));
+        } else {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.broadcast.sent")));
+        }
     }
 
     private void handleReload(Invocation invocation) {
@@ -357,6 +397,26 @@ public class VelociToolsCommand implements SimpleCommand {
                             .map(Player::getUsername)
                             .filter(name -> name.toLowerCase().startsWith(partial))
                             .collect(Collectors.toList()));
+        }
+
+        if (sub.equals("broadcast")) {
+            // /vt broadcast <arg1> ...
+            if (args.length == 2) {
+                String partial = args[1].toLowerCase();
+                return CompletableFuture.completedFuture(
+                        Stream.of("-s")
+                                .filter(s -> s.startsWith(partial))
+                                .collect(Collectors.toList()));
+            }
+            // /vt broadcast -s <server>
+            if (args.length == 3 && args[1].equalsIgnoreCase("-s")) {
+                String partial = args[2].toLowerCase();
+                return CompletableFuture.completedFuture(
+                        plugin.getProxy().getAllServers().stream()
+                                .map(s -> s.getServerInfo().getName())
+                                .filter(name -> name.toLowerCase().startsWith(partial))
+                                .collect(Collectors.toList()));
+            }
         }
 
         return CompletableFuture.completedFuture(Collections.emptyList());

@@ -115,7 +115,8 @@ public final class Messages {
                     usage: "&cUsage: /vt history <player>"
                   broadcast:
                     sent: "&aBroadcast sent to all servers."
-                    usage: "&cUsage: /vt broadcast <message>"
+                    sent_server: "&aBroadcast sent to &f{server}&a."
+                    usage: "&cUsage: /vt broadcast [-s <server>] <message>"
                   kick:
                     success: "&aKicked &f{player}&a from the network."
                     not_found: "&cPlayer '{player}' is not online."

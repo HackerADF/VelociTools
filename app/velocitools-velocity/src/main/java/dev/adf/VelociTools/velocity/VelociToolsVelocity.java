@@ -229,7 +229,14 @@ public class VelociToolsVelocity {
         Protocol.sign(env, cfg.secret);
 
         byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
-        proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+
+        if (broadcast.targetServer != null) {
+            proxy.getServer(broadcast.targetServer).ifPresent(server ->
+                    server.getPlayersConnected().forEach(player ->
+                            player.sendPluginMessage(CHANNEL, bytes)));
+        } else {
+            proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+        }
     }
 
     void reload() {
