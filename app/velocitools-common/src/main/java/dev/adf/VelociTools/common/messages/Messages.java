@@ -140,6 +140,20 @@ public final class Messages {
                     server: " &e{name} &8({count}): &f{players}"
                     empty_server: " &e{name} &8(0)"
                     no_players: "&7No players online."
+                  maintenance:
+                    network_enabled: "&cNetwork maintenance mode &aenabled&c. Non-staff players will be kicked."
+                    network_disabled: "&aNetwork maintenance mode &cdisabled&a."
+                    server_enabled: "&cMaintenance mode &aenabled&c for &f{server}&c."
+                    server_disabled: "&aMaintenance mode &cdisabled&a for &f{server}&a."
+                    server_not_found: "&cServer '{server}' not found."
+                    usage: "&cUsage: /vt maintenance [server|status]"
+                    status_header: "&6&lMaintenance Status"
+                    status_network: "&7 Network: {state}"
+                    status_servers: "&7 Servers: &f{list}"
+                    status_none: "&7 No servers in maintenance."
+                    kick_network: "&c&lServer Maintenance\\n\\n&fThe network is currently under maintenance.\\n&7Please try again later."
+                    kick_server: "&c&lServer Maintenance\\n\\n&f{server} is currently under maintenance.\\n&7You have been moved to {fallback}."
+                    kick_server_no_fallback: "&c&lServer Maintenance\\n\\n&f{server} is currently under maintenance.\\n&7No fallback server available."
 
                 broadcast:
                   format: "&8[&6Broadcast&8] &f{message}"

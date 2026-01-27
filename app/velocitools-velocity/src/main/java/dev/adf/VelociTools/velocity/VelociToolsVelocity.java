@@ -3,9 +3,12 @@ package dev.adf.VelociTools.velocity;
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -38,6 +41,7 @@ public class VelociToolsVelocity {
     private VelociToolsConfig cfg;
     private Messages messages;
     private MessagingConfig messagingConfig;
+    private MaintenanceManager maintenance;
 
     public static final MinecraftChannelIdentifier CHANNEL =
             MinecraftChannelIdentifier.create("velocitools", "main");
@@ -62,6 +66,7 @@ public class VelociToolsVelocity {
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
+        maintenance = new MaintenanceManager(dataFolder);
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
@@ -128,6 +133,56 @@ public class VelociToolsVelocity {
 
         if (cfg != null && cfg.staffAlerts) {
             sendStaffAlert(StaffAlert.leave(e.getPlayer().getUsername()));
+        }
+    }
+
+    @Subscribe
+    public void onLogin(LoginEvent e) {
+        if (maintenance == null || messages == null) return;
+        if (!maintenance.isNetworkMaintenance()) return;
+        if (e.getPlayer().hasPermission("velocitools.maintenance.bypass")) return;
+
+        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+        String raw = messages.get("commands.maintenance.kick_network");
+        e.setResult(LoginEvent.ComponentResult.denied(legacy.deserialize(raw)));
+    }
+
+    @Subscribe
+    public void onServerPreConnect(ServerPreConnectEvent e) {
+        if (maintenance == null || messages == null || cfg == null) return;
+
+        RegisteredServer target = e.getOriginalServer();
+        String serverName = target.getServerInfo().getName();
+        if (!maintenance.isServerMaintenance(serverName)) return;
+        if (e.getPlayer().hasPermission("velocitools.maintenance.bypass")) return;
+
+        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+
+        // Try to redirect to fallback server
+        String fallback = cfg.maintenanceFallbackServer;
+        if (fallback != null && !fallback.isEmpty()) {
+            Optional<RegisteredServer> fallbackServer = proxy.getServer(fallback);
+            if (fallbackServer.isPresent() && !maintenance.isServerMaintenance(fallback)) {
+                e.setResult(ServerPreConnectEvent.ServerResult.allowed(fallbackServer.get()));
+                String msg = messages.get("commands.maintenance.kick_server",
+                        "server", serverName, "fallback", fallbackServer.get().getServerInfo().getName());
+                e.getPlayer().sendMessage(legacy.deserialize(msg));
+                return;
+            }
+        }
+
+        // No fallback — if player has no current server (initial join), disconnect them
+        if (e.getPlayer().getCurrentServer().isEmpty()) {
+            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+            String msg = messages.get("commands.maintenance.kick_server_no_fallback", "server", serverName);
+            e.getPlayer().disconnect(legacy.deserialize(msg));
+        } else {
+            // Player is already connected somewhere — just deny the switch
+            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+            String msg = messages.get("commands.maintenance.kick_server_no_fallback", "server", serverName);
+            e.getPlayer().sendMessage(legacy.deserialize(msg));
         }
     }
 
@@ -251,6 +306,10 @@ public class VelociToolsVelocity {
 
     MessagingConfig getMessagingConfig() {
         return messagingConfig;
+    }
+
+    MaintenanceManager getMaintenance() {
+        return maintenance;
     }
 
     ProxyServer getProxy() {

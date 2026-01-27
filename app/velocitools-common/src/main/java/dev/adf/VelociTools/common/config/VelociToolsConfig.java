@@ -5,4 +5,5 @@ public class VelociToolsConfig {
     public int replayWindowSeconds = 30;
     public int pushIntervalSeconds = 2;
     public boolean staffAlerts = true;
+    public String maintenanceFallbackServer = "";
 }

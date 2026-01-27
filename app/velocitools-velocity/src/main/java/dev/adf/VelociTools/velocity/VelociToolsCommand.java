@@ -43,6 +43,7 @@ public class VelociToolsCommand implements SimpleCommand {
             case "send" -> handleSend(invocation, args);
             case "sendall" -> handleSendAll(invocation, args);
             case "broadcast" -> handleBroadcast(invocation, args);
+            case "maintenance" -> handleMaintenance(invocation, args);
             case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
         }
@@ -78,6 +79,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt broadcast [-s <server>] <message>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Broadcast to all/specific servers", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt maintenance [server|status]", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Toggle maintenance mode", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt reload", NamedTextColor.YELLOW)
                         .append(Component.text(" - Reload configuration and messages", NamedTextColor.GRAY)));
@@ -454,6 +458,98 @@ public class VelociToolsCommand implements SimpleCommand {
         }
     }
 
+    private void handleMaintenance(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.maintenance")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+        MaintenanceManager maint = plugin.getMaintenance();
+
+        if (args.length < 2) {
+            // Toggle network-wide maintenance
+            boolean enabled = maint.toggleNetwork();
+            if (enabled) {
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.maintenance.network_enabled")));
+                // Kick non-bypass players
+                for (Player p : plugin.getProxy().getAllPlayers()) {
+                    if (!p.hasPermission("velocitools.maintenance.bypass")) {
+                        String kickMsg = msgs.get("commands.maintenance.kick_network");
+                        p.disconnect(legacy.deserialize(kickMsg));
+                    }
+                }
+            } else {
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.maintenance.network_disabled")));
+            }
+            return;
+        }
+
+        String sub = args[1].toLowerCase();
+
+        if (sub.equals("status")) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.maintenance.status_header")));
+
+            String networkState = maint.isNetworkMaintenance() ? "&aENABLED" : "&cDISABLED";
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.maintenance.status_network", "state", networkState)));
+
+            Set<String> servers = maint.getServersInMaintenance();
+            if (servers.isEmpty()) {
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.maintenance.status_none")));
+            } else {
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.maintenance.status_servers", "list", String.join(", ", servers))));
+            }
+            return;
+        }
+
+        // Toggle specific server
+        String serverName = args[1];
+        Optional<RegisteredServer> serverOpt = plugin.getProxy().getServer(serverName);
+        if (serverOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.maintenance.server_not_found", "server", serverName)));
+            return;
+        }
+
+        String actualName = serverOpt.get().getServerInfo().getName();
+        boolean enabled = maint.toggleServer(actualName);
+
+        if (enabled) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.maintenance.server_enabled", "server", actualName)));
+            // Kick non-bypass players from that server
+            for (Player p : serverOpt.get().getPlayersConnected()) {
+                if (!p.hasPermission("velocitools.maintenance.bypass")) {
+                    String fallback = plugin.getProxy().getConfiguration().getAttemptConnectionOrder().stream()
+                            .filter(s -> !s.equalsIgnoreCase(actualName) && !maint.isServerMaintenance(s))
+                            .findFirst().orElse(null);
+                    if (fallback != null) {
+                        plugin.getProxy().getServer(fallback).ifPresent(fb -> {
+                            p.createConnectionRequest(fb).fireAndForget();
+                            String msg = msgs.get("commands.maintenance.kick_server",
+                                    "server", actualName, "fallback", fb.getServerInfo().getName());
+                            p.sendMessage(legacy.deserialize(msg));
+                        });
+                    } else {
+                        String msg = msgs.get("commands.maintenance.kick_server_no_fallback", "server", actualName);
+                        p.disconnect(legacy.deserialize(msg));
+                    }
+                }
+            }
+        } else {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.maintenance.server_disabled", "server", actualName)));
+        }
+    }
+
     private void handleReload(Invocation invocation) {
         if (!invocation.source().hasPermission("velocitools.command.reload")) {
             invocation.source().sendMessage(
@@ -493,7 +589,7 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "list", "find", "history", "kick", "send", "sendall", "broadcast", "reload")
+                    Stream.of("status", "servers", "list", "find", "history", "kick", "send", "sendall", "broadcast", "maintenance", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
@@ -547,6 +643,18 @@ public class VelociToolsCommand implements SimpleCommand {
                                 .filter(name -> name.toLowerCase().startsWith(partial))
                                 .collect(Collectors.toList()));
             }
+        }
+
+        // /vt maintenance [status|<server>]
+        if (sub.equals("maintenance") && args.length == 2) {
+            String partial = args[1].toLowerCase();
+            List<String> suggestions = new ArrayList<>();
+            if ("status".startsWith(partial)) suggestions.add("status");
+            plugin.getProxy().getAllServers().stream()
+                    .map(s -> s.getServerInfo().getName())
+                    .filter(name -> name.toLowerCase().startsWith(partial))
+                    .forEach(suggestions::add);
+            return CompletableFuture.completedFuture(suggestions);
         }
 
         return CompletableFuture.completedFuture(Collections.emptyList());
