@@ -47,6 +47,7 @@ public class VelociToolsVelocity {
     private MessagingConfig messagingConfig;
     private StaffChatConfig staffChatConfig;
     private MaintenanceManager maintenance;
+    private WhitelistManager whitelist;
     private StaffChatCommand staffChatCommand;
 
     public static final MinecraftChannelIdentifier CHANNEL =
@@ -74,6 +75,7 @@ public class VelociToolsVelocity {
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
         staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);
         maintenance = new MaintenanceManager(dataFolder);
+        whitelist = new WhitelistManager(dataFolder);
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
@@ -165,10 +167,33 @@ public class VelociToolsVelocity {
 
     @Subscribe
     public void onServerPreConnect(ServerPreConnectEvent e) {
-        if (maintenance == null || messages == null || cfg == null) return;
+        if (messages == null || cfg == null) return;
 
         RegisteredServer target = e.getOriginalServer();
         String serverName = target.getServerInfo().getName();
+
+        // Whitelist check
+        if (whitelist != null && whitelist.isEnforced(serverName)
+                && !e.getPlayer().hasPermission("velocitools.whitelist.bypass")
+                && !whitelist.isAllowed(serverName, e.getPlayer().getUsername())) {
+
+            net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
+                    net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+
+            if (e.getPlayer().getCurrentServer().isEmpty()) {
+                e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                String msg = messages.get("commands.whitelist.denied", "server", serverName);
+                e.getPlayer().disconnect(legacy.deserialize(msg));
+            } else {
+                e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                String msg = messages.get("commands.whitelist.denied", "server", serverName);
+                e.getPlayer().sendMessage(legacy.deserialize(msg));
+            }
+            return;
+        }
+
+        // Maintenance check
+        if (maintenance == null) return;
         if (!maintenance.isServerMaintenance(serverName)) return;
         if (e.getPlayer().hasPermission("velocitools.maintenance.bypass")) return;
 
@@ -387,6 +412,10 @@ public class VelociToolsVelocity {
 
     MaintenanceManager getMaintenance() {
         return maintenance;
+    }
+
+    WhitelistManager getWhitelist() {
+        return whitelist;
     }
 
     ProxyServer getProxy() {

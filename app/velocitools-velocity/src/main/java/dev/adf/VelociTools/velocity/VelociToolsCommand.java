@@ -44,6 +44,7 @@ public class VelociToolsCommand implements SimpleCommand {
             case "sendall" -> handleSendAll(invocation, args);
             case "broadcast" -> handleBroadcast(invocation, args);
             case "maintenance" -> handleMaintenance(invocation, args);
+            case "whitelist" -> handleWhitelist(invocation, args);
             case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
         }
@@ -82,6 +83,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt maintenance [server|status]", NamedTextColor.YELLOW)
                         .append(Component.text(" - Toggle maintenance mode", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt whitelist <server> <on|off|add|remove|list>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Per-server whitelist", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt reload", NamedTextColor.YELLOW)
                         .append(Component.text(" - Reload configuration and messages", NamedTextColor.GRAY)));
@@ -550,6 +554,94 @@ public class VelociToolsCommand implements SimpleCommand {
         }
     }
 
+    private void handleWhitelist(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.whitelist")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+        WhitelistManager wl = plugin.getWhitelist();
+
+        if (args.length < 3) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.whitelist.usage")));
+            return;
+        }
+
+        String serverName = args[1];
+        Optional<RegisteredServer> serverOpt = plugin.getProxy().getServer(serverName);
+        if (serverOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.whitelist.server_not_found", "server", serverName)));
+            return;
+        }
+
+        String actualName = serverOpt.get().getServerInfo().getName();
+        String action = args[2].toLowerCase();
+
+        switch (action) {
+            case "on" -> {
+                if (!wl.isEnforced(actualName)) wl.toggleEnforcement(actualName);
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.whitelist.enabled", "server", actualName)));
+            }
+            case "off" -> {
+                if (wl.isEnforced(actualName)) wl.toggleEnforcement(actualName);
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.whitelist.disabled", "server", actualName)));
+            }
+            case "add" -> {
+                if (args.length < 4) {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.usage_add")));
+                    return;
+                }
+                String player = args[3];
+                if (wl.addPlayer(actualName, player)) {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.added", "player", player, "server", actualName)));
+                } else {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.already_added", "player", player, "server", actualName)));
+                }
+            }
+            case "remove" -> {
+                if (args.length < 4) {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.usage_remove")));
+                    return;
+                }
+                String player = args[3];
+                if (wl.removePlayer(actualName, player)) {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.removed", "player", player, "server", actualName)));
+                } else {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.not_found", "player", player, "server", actualName)));
+                }
+            }
+            case "list" -> {
+                Set<String> players = wl.getPlayers(actualName);
+                boolean enforced = wl.isEnforced(actualName);
+                String state = enforced ? "&aENABLED" : "&cDISABLED";
+                invocation.source().sendMessage(legacy.deserialize(
+                        msgs.get("commands.whitelist.list_header", "server", actualName, "state", state)));
+                if (players.isEmpty()) {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.list_empty")));
+                } else {
+                    invocation.source().sendMessage(legacy.deserialize(
+                            msgs.get("commands.whitelist.list_entries", "players", String.join(", ", players))));
+                }
+            }
+            default -> invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.whitelist.usage")));
+        }
+    }
+
     private void handleReload(Invocation invocation) {
         if (!invocation.source().hasPermission("velocitools.command.reload")) {
             invocation.source().sendMessage(
@@ -589,7 +681,7 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "list", "find", "history", "kick", "send", "sendall", "broadcast", "maintenance", "reload")
+                    Stream.of("status", "servers", "list", "find", "history", "kick", "send", "sendall", "broadcast", "maintenance", "whitelist", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
@@ -655,6 +747,35 @@ public class VelociToolsCommand implements SimpleCommand {
                     .filter(name -> name.toLowerCase().startsWith(partial))
                     .forEach(suggestions::add);
             return CompletableFuture.completedFuture(suggestions);
+        }
+
+        if (sub.equals("whitelist")) {
+            // /vt whitelist <server>
+            if (args.length == 2) {
+                String partial = args[1].toLowerCase();
+                return CompletableFuture.completedFuture(
+                        plugin.getProxy().getAllServers().stream()
+                                .map(s -> s.getServerInfo().getName())
+                                .filter(name -> name.toLowerCase().startsWith(partial))
+                                .collect(Collectors.toList()));
+            }
+            // /vt whitelist <server> <action>
+            if (args.length == 3) {
+                String partial = args[2].toLowerCase();
+                return CompletableFuture.completedFuture(
+                        Stream.of("on", "off", "add", "remove", "list")
+                                .filter(s -> s.startsWith(partial))
+                                .collect(Collectors.toList()));
+            }
+            // /vt whitelist <server> add/remove <player>
+            if (args.length == 4 && (args[2].equalsIgnoreCase("add") || args[2].equalsIgnoreCase("remove"))) {
+                String partial = args[3].toLowerCase();
+                return CompletableFuture.completedFuture(
+                        plugin.getProxy().getAllPlayers().stream()
+                                .map(Player::getUsername)
+                                .filter(name -> name.toLowerCase().startsWith(partial))
+                                .collect(Collectors.toList()));
+            }
         }
 
         return CompletableFuture.completedFuture(Collections.emptyList());
