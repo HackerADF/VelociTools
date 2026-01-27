@@ -113,6 +113,18 @@ public final class Messages {
                     more: " &8... and {count} more"
                     no_history: "&cNo history found for '{player}'."
                     usage: "&cUsage: /vt history <player>"
+                  send:
+                    success: "&aSent &f{player}&a to &f{server}&a."
+                    player_not_found: "&cPlayer '{player}' is not online."
+                    server_not_found: "&cServer '{server}' not found."
+                    already_on: "&c{player} is already on {server}."
+                    usage: "&cUsage: /vt send <player> <server>"
+                  sendall:
+                    success: "&aSent &f{count}&a players from &f{from}&a to &f{to}&a."
+                    server_not_found: "&cServer '{server}' not found."
+                    same_server: "&cSource and destination servers cannot be the same."
+                    no_players: "&cNo players on {server}."
+                    usage: "&cUsage: /vt sendall <from> <to>"
                   broadcast:
                     sent: "&aBroadcast sent to all servers."
                     sent_server: "&aBroadcast sent to &f{server}&a."

@@ -40,6 +40,8 @@ public class VelociToolsCommand implements SimpleCommand {
             case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
             case "kick" -> handleKick(invocation, args);
+            case "send" -> handleSend(invocation, args);
+            case "sendall" -> handleSendAll(invocation, args);
             case "broadcast" -> handleBroadcast(invocation, args);
             case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
@@ -67,6 +69,12 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt kick <player> [reason]", NamedTextColor.YELLOW)
                         .append(Component.text(" - Kick a player from the network", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt send <player> <server>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Send a player to a server", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt sendall <from> <to>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Move all players between servers", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt broadcast [-s <server>] <message>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Broadcast to all/specific servers", NamedTextColor.GRAY)));
@@ -282,6 +290,108 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(legacy.deserialize(success));
     }
 
+    private void handleSend(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.send")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+
+        if (args.length < 3) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.send.usage")));
+            return;
+        }
+
+        Optional<Player> targetOpt = plugin.getProxy().getPlayer(args[1]);
+        if (targetOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.send.player_not_found", "player", args[1])));
+            return;
+        }
+
+        Optional<RegisteredServer> serverOpt = plugin.getProxy().getServer(args[2]);
+        if (serverOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.send.server_not_found", "server", args[2])));
+            return;
+        }
+
+        Player target = targetOpt.get();
+        RegisteredServer server = serverOpt.get();
+
+        String currentServer = target.getCurrentServer()
+                .map(c -> c.getServerInfo().getName()).orElse("");
+        if (currentServer.equalsIgnoreCase(server.getServerInfo().getName())) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.send.already_on", "player", target.getUsername(), "server", server.getServerInfo().getName())));
+            return;
+        }
+
+        target.createConnectionRequest(server).fireAndForget();
+        invocation.source().sendMessage(legacy.deserialize(
+                msgs.get("commands.send.success", "player", target.getUsername(), "server", server.getServerInfo().getName())));
+    }
+
+    private void handleSendAll(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.sendall")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        Messages msgs = plugin.getMessages();
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+
+        if (args.length < 3) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.sendall.usage")));
+            return;
+        }
+
+        Optional<RegisteredServer> fromOpt = plugin.getProxy().getServer(args[1]);
+        if (fromOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.sendall.server_not_found", "server", args[1])));
+            return;
+        }
+
+        Optional<RegisteredServer> toOpt = plugin.getProxy().getServer(args[2]);
+        if (toOpt.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.sendall.server_not_found", "server", args[2])));
+            return;
+        }
+
+        RegisteredServer from = fromOpt.get();
+        RegisteredServer to = toOpt.get();
+
+        if (from.getServerInfo().getName().equalsIgnoreCase(to.getServerInfo().getName())) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.sendall.same_server")));
+            return;
+        }
+
+        Collection<Player> players = from.getPlayersConnected();
+        if (players.isEmpty()) {
+            invocation.source().sendMessage(legacy.deserialize(
+                    msgs.get("commands.sendall.no_players", "server", from.getServerInfo().getName())));
+            return;
+        }
+
+        int count = players.size();
+        players.forEach(p -> p.createConnectionRequest(to).fireAndForget());
+
+        invocation.source().sendMessage(legacy.deserialize(
+                msgs.get("commands.sendall.success",
+                        "count", String.valueOf(count),
+                        "from", from.getServerInfo().getName(),
+                        "to", to.getServerInfo().getName())));
+    }
+
     private void handleBroadcast(Invocation invocation, String[] args) {
         if (!invocation.source().hasPermission("velocitools.command.broadcast")) {
             invocation.source().sendMessage(
@@ -383,18 +493,38 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "list", "find", "history", "kick", "broadcast", "reload")
+                    Stream.of("status", "servers", "list", "find", "history", "kick", "send", "sendall", "broadcast", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
 
         String sub = args[0].toLowerCase();
-        if ((sub.equals("history") || sub.equals("find") || sub.equals("kick"))
+        if ((sub.equals("history") || sub.equals("find") || sub.equals("kick") || sub.equals("send"))
                 && args.length == 2) {
             String partial = args[1].toLowerCase();
             return CompletableFuture.completedFuture(
                     plugin.getProxy().getAllPlayers().stream()
                             .map(Player::getUsername)
+                            .filter(name -> name.toLowerCase().startsWith(partial))
+                            .collect(Collectors.toList()));
+        }
+
+        // /vt send <player> <server>
+        if (sub.equals("send") && args.length == 3) {
+            String partial = args[2].toLowerCase();
+            return CompletableFuture.completedFuture(
+                    plugin.getProxy().getAllServers().stream()
+                            .map(s -> s.getServerInfo().getName())
+                            .filter(name -> name.toLowerCase().startsWith(partial))
+                            .collect(Collectors.toList()));
+        }
+
+        // /vt sendall <from> <to> — both args are server names
+        if (sub.equals("sendall") && (args.length == 2 || args.length == 3)) {
+            String partial = args[args.length - 1].toLowerCase();
+            return CompletableFuture.completedFuture(
+                    plugin.getProxy().getAllServers().stream()
+                            .map(s -> s.getServerInfo().getName())
                             .filter(name -> name.toLowerCase().startsWith(partial))
                             .collect(Collectors.toList()));
         }
