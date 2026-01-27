@@ -12,6 +12,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
+import dev.adf.VelociTools.common.config.MessagingConfig;
 import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
@@ -36,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 public class VelociToolsVelocity {
     private VelociToolsConfig cfg;
     private Messages messages;
+    private MessagingConfig messagingConfig;
 
     public static final MinecraftChannelIdentifier CHANNEL =
             MinecraftChannelIdentifier.create("velocitools", "main");
@@ -59,18 +61,35 @@ public class VelociToolsVelocity {
         dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
+        messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
                 .repeat(interval, TimeUnit.SECONDS)
                 .schedule();
 
-        CommandMeta meta = proxy.getCommandManager()
+        CommandMeta vtMeta = proxy.getCommandManager()
                 .metaBuilder("vt")
                 .aliases("velocitools")
                 .plugin(this)
                 .build();
-        proxy.getCommandManager().register(meta, new VelociToolsCommand(this));
+        proxy.getCommandManager().register(vtMeta, new VelociToolsCommand(this));
+
+        MsgCommand msgCommand = new MsgCommand(this);
+
+        CommandMeta msgMeta = proxy.getCommandManager()
+                .metaBuilder("msg")
+                .aliases("tell", "pm")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(msgMeta, msgCommand);
+
+        CommandMeta replyMeta = proxy.getCommandManager()
+                .metaBuilder("r")
+                .aliases("reply")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(replyMeta, new ReplyCommand(msgCommand));
     }
 
     @Subscribe
@@ -208,10 +227,15 @@ public class VelociToolsVelocity {
     void reload() {
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
+        messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
     }
 
     Messages getMessages() {
         return messages;
+    }
+
+    MessagingConfig getMessagingConfig() {
+        return messagingConfig;
     }
 
     ProxyServer getProxy() {
