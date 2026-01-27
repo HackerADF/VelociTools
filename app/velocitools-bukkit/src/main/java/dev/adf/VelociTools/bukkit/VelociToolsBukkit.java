@@ -10,6 +10,7 @@ import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import dev.adf.VelociTools.common.model.ServerHealth;
 import dev.adf.VelociTools.common.model.StaffAlert;
+import dev.adf.VelociTools.common.model.StaffChat;
 import dev.adf.VelociTools.common.util.Json;
 import dev.adf.VelociTools.common.config.VelociToolsConfig;
 import dev.adf.VelociTools.common.proto.MessageEnvelope;
@@ -175,6 +176,11 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
             } else if (Protocol.TYPE_BROADCAST.equalsIgnoreCase(env.type)) {
                 Broadcast bc = Json.GSON.fromJson(env.payloadJson, Broadcast.class);
                 if (bc != null) broadcastMessage(bc);
+            } else if (Protocol.TYPE_STAFF_CHAT.equalsIgnoreCase(env.type)) {
+                StaffChat sc = Json.GSON.fromJson(env.payloadJson, StaffChat.class);
+                if (sc != null) {
+                    getLogger().info("[StaffChat] " + sc.player + " (" + sc.server + "): " + sc.message);
+                }
             }
 
         } catch (Exception ex) {

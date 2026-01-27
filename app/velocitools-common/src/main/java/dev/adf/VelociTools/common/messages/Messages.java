@@ -162,6 +162,10 @@ public final class Messages {
                   format: "&8[&dSPY&8] &d{sender} &7-> &d{recipient}&8: &f{message}"
                   enabled: "&aSocial spy enabled."
                   disabled: "&cSocial spy disabled."
+
+                staffchat:
+                  toggle_on: "&aStaff chat enabled. All messages will go to staff chat."
+                  toggle_off: "&cStaff chat disabled. Messages will go to normal chat."
                 """;
     }
 }

@@ -9,6 +9,7 @@ public final class Protocol {
     public static final String TYPE_STAFF_ALERT = "STAFF_ALERT";
     public static final String TYPE_BROADCAST = "BROADCAST";
     public static final String TYPE_SERVER_HEALTH = "SERVER_HEALTH";
+    public static final String TYPE_STAFF_CHAT = "STAFF_CHAT";
 
     public static String signBase(MessageEnvelope env) {
         return env.type + "|" + env.ts + "|" + (env.payloadJson == null ? "" : env.payloadJson);

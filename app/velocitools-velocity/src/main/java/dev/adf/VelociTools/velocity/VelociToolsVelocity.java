@@ -15,12 +15,16 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
+import com.velocitypowered.api.event.player.PlayerChatEvent;
+
 import dev.adf.VelociTools.common.config.MessagingConfig;
+import dev.adf.VelociTools.common.config.StaffChatConfig;
 import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.model.Broadcast;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import dev.adf.VelociTools.common.model.ServerHealth;
 import dev.adf.VelociTools.common.model.StaffAlert;
+import dev.adf.VelociTools.common.model.StaffChat;
 import dev.adf.VelociTools.common.util.Json;
 import dev.adf.VelociTools.common.config.VelociToolsConfig;
 import dev.adf.VelociTools.common.proto.MessageEnvelope;
@@ -41,7 +45,9 @@ public class VelociToolsVelocity {
     private VelociToolsConfig cfg;
     private Messages messages;
     private MessagingConfig messagingConfig;
+    private StaffChatConfig staffChatConfig;
     private MaintenanceManager maintenance;
+    private StaffChatCommand staffChatCommand;
 
     public static final MinecraftChannelIdentifier CHANNEL =
             MinecraftChannelIdentifier.create("velocitools", "main");
@@ -66,6 +72,7 @@ public class VelociToolsVelocity {
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
+        staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);
         maintenance = new MaintenanceManager(dataFolder);
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
@@ -103,6 +110,14 @@ public class VelociToolsVelocity {
                 .plugin(this)
                 .build();
         proxy.getCommandManager().register(spyMeta, socialSpyCommand);
+
+        staffChatCommand = new StaffChatCommand(this);
+        CommandMeta scMeta = proxy.getCommandManager()
+                .metaBuilder("staffchat")
+                .aliases("sc")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(scMeta, staffChatCommand);
     }
 
     @Subscribe
@@ -184,6 +199,13 @@ public class VelociToolsVelocity {
             String msg = messages.get("commands.maintenance.kick_server_no_fallback", "server", serverName);
             e.getPlayer().sendMessage(legacy.deserialize(msg));
         }
+    }
+
+    @Subscribe
+    public void onPlayerChat(PlayerChatEvent e) {
+        if (staffChatCommand == null || !staffChatCommand.isToggled(e.getPlayer().getUniqueId())) return;
+        e.setResult(PlayerChatEvent.ChatResult.denied());
+        sendStaffChat(e.getPlayer(), e.getMessage());
     }
 
     @Subscribe
@@ -294,10 +316,61 @@ public class VelociToolsVelocity {
         }
     }
 
+    void sendStaffChat(Player player, String message) {
+        if (cfg == null || staffChatConfig == null || !staffChatConfig.enabled) return;
+
+        String serverName = player.getCurrentServer()
+                .map(c -> c.getServerInfo().getName()).orElse("unknown");
+
+        String group = resolveGroup(player);
+
+        StaffChat sc = new StaffChat(player.getUsername(), serverName, group, message);
+
+        // Format and show on Velocity to all online staff
+        String format = staffChatConfig.getFormat(group);
+        String raw = format
+                .replace("{player}", player.getUsername())
+                .replace("{server}", serverName)
+                .replace("{group}", group != null ? group : "default")
+                .replace("{message}", message);
+
+        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+        net.kyori.adventure.text.Component component = legacy.deserialize(raw);
+
+        for (Player p : proxy.getAllPlayers()) {
+            if (p.hasPermission("velocitools.staffchat")) {
+                p.sendMessage(component);
+            }
+        }
+
+        // Send to all backends for console / logging
+        String payloadJson = Json.GSON.toJson(sc);
+        MessageEnvelope env = new MessageEnvelope(Protocol.TYPE_STAFF_CHAT, payloadJson);
+        Protocol.sign(env, cfg.secret);
+
+        byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
+        proxy.getAllPlayers().forEach(p -> p.sendPluginMessage(CHANNEL, bytes));
+    }
+
+    private String resolveGroup(Player player) {
+        try {
+            net.luckperms.api.LuckPerms lp = net.luckperms.api.LuckPermsProvider.get();
+            net.luckperms.api.model.user.User user = lp.getUserManager().getUser(player.getUniqueId());
+            if (user != null) {
+                return user.getPrimaryGroup();
+            }
+        } catch (Exception ignored) {
+            // LuckPerms not installed or not available
+        }
+        return null;
+    }
+
     void reload() {
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
+        staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);
     }
 
     Messages getMessages() {
@@ -306,6 +379,10 @@ public class VelociToolsVelocity {
 
     MessagingConfig getMessagingConfig() {
         return messagingConfig;
+    }
+
+    StaffChatConfig getStaffChatConfig() {
+        return staffChatConfig;
     }
 
     MaintenanceManager getMaintenance() {
