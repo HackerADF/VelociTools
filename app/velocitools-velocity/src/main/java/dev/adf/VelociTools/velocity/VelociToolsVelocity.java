@@ -50,8 +50,9 @@ public class VelociToolsVelocity {
         File dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
 
+        int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
-                .repeat(2, TimeUnit.SECONDS)
+                .repeat(interval, TimeUnit.SECONDS)
                 .schedule();
 
         CommandMeta meta = proxy.getCommandManager()
