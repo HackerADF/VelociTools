@@ -47,6 +47,15 @@ public class VelociToolsExpansion extends PlaceholderExpansion {
             return String.valueOf(m.getOrDefault(server, 0));
         }
 
+        // %velocitools_server_players_<server>%
+        if (params.toLowerCase().startsWith("server_players_")) {
+            String server = params.substring("server_players_".length());
+            if (s.serverPlayers == null) return "";
+            java.util.List<String> players = s.serverPlayers.get(server);
+            if (players == null || players.isEmpty()) return "";
+            return String.join(", ", players);
+        }
+
         return null;
     }
 

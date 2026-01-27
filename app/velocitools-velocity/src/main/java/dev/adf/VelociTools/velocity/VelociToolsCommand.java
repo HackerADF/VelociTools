@@ -33,6 +33,7 @@ public class VelociToolsCommand implements SimpleCommand {
         switch (args[0].toLowerCase()) {
             case "status" -> handleStatus(invocation);
             case "servers" -> handleServers(invocation);
+            case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
             default -> sendUsage(invocation);
         }
@@ -47,6 +48,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt servers", NamedTextColor.YELLOW)
                         .append(Component.text(" - Per-server player counts", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt find <player>", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Find which server a player is on", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt history <player>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Player connection history", NamedTextColor.GRAY)));
@@ -101,6 +105,39 @@ public class VelociToolsCommand implements SimpleCommand {
 
         invocation.source().sendMessage(
                 Component.text(" Total: " + snap.globalOnline, NamedTextColor.GRAY));
+    }
+
+    private void handleFind(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.find")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        if (args.length < 2) {
+            invocation.source().sendMessage(
+                    Component.text("Usage: /vt find <player>", NamedTextColor.RED));
+            return;
+        }
+
+        String target = args[1].toLowerCase();
+        Optional<Player> found = plugin.getProxy().getPlayer(target);
+
+        if (found.isEmpty()) {
+            invocation.source().sendMessage(
+                    Component.text("Player '" + args[1] + "' is not online.", NamedTextColor.RED));
+            return;
+        }
+
+        Player player = found.get();
+        String serverName = player.getCurrentServer()
+                .map(conn -> conn.getServerInfo().getName())
+                .orElse("unknown");
+
+        invocation.source().sendMessage(
+                Component.text(player.getUsername(), NamedTextColor.WHITE)
+                        .append(Component.text(" is on ", NamedTextColor.GRAY))
+                        .append(Component.text(serverName, NamedTextColor.YELLOW)));
     }
 
     private void handleHistory(Invocation invocation, String[] args) {
@@ -184,12 +221,13 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "history")
+                    Stream.of("status", "servers", "find", "history")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
 
-        if (args[0].equalsIgnoreCase("history") && args.length == 2) {
+        if ((args[0].equalsIgnoreCase("history") || args[0].equalsIgnoreCase("find"))
+                && args.length == 2) {
             String partial = args[1].toLowerCase();
             return CompletableFuture.completedFuture(
                     plugin.getProxy().getAllPlayers().stream()

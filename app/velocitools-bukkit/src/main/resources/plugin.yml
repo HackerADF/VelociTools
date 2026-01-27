@@ -6,5 +6,5 @@ depend: [PlaceholderAPI]
 commands:
   vt:
     description: VelociTools network commands
-    usage: /vt <status|servers>
+    usage: /vt <status|servers|find>
     permission: velocitools.command

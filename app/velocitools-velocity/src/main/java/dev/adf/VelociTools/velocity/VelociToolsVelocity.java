@@ -94,11 +94,16 @@ public class VelociToolsVelocity {
         snap.globalOnline = global;
 
         Map<String, Integer> serverCounts = new HashMap<>();
+        Map<String, List<String>> serverPlayers = new HashMap<>();
         proxy.getAllServers().forEach(reg -> {
-            int count = reg.getPlayersConnected().size();
-            serverCounts.put(reg.getServerInfo().getName(), count);
+            String name = reg.getServerInfo().getName();
+            List<String> players = new ArrayList<>();
+            reg.getPlayersConnected().forEach(p -> players.add(p.getUsername()));
+            serverCounts.put(name, players.size());
+            serverPlayers.put(name, players);
         });
         snap.serverOnline = serverCounts;
+        snap.serverPlayers = serverPlayers;
 
         // "staff" example: permission check
         List<String> staff = new ArrayList<>();

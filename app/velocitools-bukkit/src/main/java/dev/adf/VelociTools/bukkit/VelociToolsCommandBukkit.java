@@ -31,6 +31,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         switch (args[0].toLowerCase()) {
             case "status" -> handleStatus(sender);
             case "servers" -> handleServers(sender);
+            case "find" -> handleFind(sender, args);
             default -> sendUsage(sender);
         }
         return true;
@@ -40,6 +41,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "VelociTools Commands");
         sender.sendMessage(ChatColor.YELLOW + " /vt status" + ChatColor.GRAY + " - Network overview");
         sender.sendMessage(ChatColor.YELLOW + " /vt servers" + ChatColor.GRAY + " - Per-server player counts");
+        sender.sendMessage(ChatColor.YELLOW + " /vt find <player>" + ChatColor.GRAY + " - Find which server a player is on");
     }
 
     private void handleStatus(CommandSender sender) {
@@ -93,14 +95,58 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.GRAY + " Total: " + snap.globalOnline);
     }
 
+    private void handleFind(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("velocitools.command.find")) {
+            sender.sendMessage(ChatColor.RED + "No permission.");
+            return;
+        }
+
+        if (args.length < 2) {
+            sender.sendMessage(ChatColor.RED + "Usage: /vt find <player>");
+            return;
+        }
+
+        NetworkSnapshot snap = plugin.snapshot();
+        if (snap == null || snap.serverPlayers == null) {
+            sender.sendMessage(ChatColor.RED + "No network data available yet.");
+            return;
+        }
+
+        String target = args[1].toLowerCase();
+        for (Map.Entry<String, List<String>> entry : snap.serverPlayers.entrySet()) {
+            for (String name : entry.getValue()) {
+                if (name.equalsIgnoreCase(target)) {
+                    sender.sendMessage(ChatColor.WHITE + name
+                            + ChatColor.GRAY + " is on "
+                            + ChatColor.YELLOW + entry.getKey());
+                    return;
+                }
+            }
+        }
+
+        sender.sendMessage(ChatColor.RED + "Player '" + args[1] + "' is not online.");
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
-            return Stream.of("status", "servers")
+            return Stream.of("status", "servers", "find")
                     .filter(s -> s.startsWith(partial))
                     .collect(Collectors.toList());
         }
+
+        if (args[0].equalsIgnoreCase("find") && args.length == 2) {
+            NetworkSnapshot snap = plugin.snapshot();
+            if (snap != null && snap.serverPlayers != null) {
+                String partial = args[1].toLowerCase();
+                return snap.serverPlayers.values().stream()
+                        .flatMap(List::stream)
+                        .filter(name -> name.toLowerCase().startsWith(partial))
+                        .collect(Collectors.toList());
+            }
+        }
+
         return Collections.emptyList();
     }
 

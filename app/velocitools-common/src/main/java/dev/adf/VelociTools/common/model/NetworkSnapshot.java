@@ -7,6 +7,7 @@ public class NetworkSnapshot {
     public long proxyUptimeMs;
     public int globalOnline;
     public Map<String, Integer> serverOnline;
+    public Map<String, List<String>> serverPlayers;
     public long generatedAt;
     public List<String> onlineStaff;
 
