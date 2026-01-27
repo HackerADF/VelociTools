@@ -45,6 +45,8 @@ public final class ConfigIO {
     private static void write(File f, String contents) {
         try (OutputStream out = new FileOutputStream(f)) {
             out.write(contents.getBytes(StandardCharsets.UTF_8));
-        } catch (IOException ignored) {}
+        } catch (IOException e) {
+            System.err.println("[VelociTools] Failed to write config " + f.getAbsolutePath() + ": " + e.getMessage());
+        }
     }
 }

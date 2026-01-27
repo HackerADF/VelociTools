@@ -11,6 +11,7 @@
         <module>velocitools-common</module>
         <module>velocitools-velocity</module>
         <module>velocitools-bukkit</module>
+        <module>velocitools-dist</module>
     </modules>
 
     <properties>

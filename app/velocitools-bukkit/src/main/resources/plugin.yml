@@ -1,8 +1,8 @@
 name: VelociTools
 main: dev.adf.VelociTools.bukkit.VelociToolsBukkit
 version: 1.0.0
-api-version: "1.13"
-depend: [PlaceholderAPI]
+api-version: "1.19"
+softdepend: [PlaceholderAPI]
 commands:
   vt:
     description: VelociTools network commands
