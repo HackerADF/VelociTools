@@ -35,6 +35,7 @@ public class VelociToolsCommand implements SimpleCommand {
             case "servers" -> handleServers(invocation);
             case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
+            case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
         }
     }
@@ -54,6 +55,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt history <player>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Player connection history", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt reload", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Reload configuration and messages", NamedTextColor.GRAY)));
     }
 
     private void handleStatus(Invocation invocation) {
@@ -194,6 +198,18 @@ public class VelociToolsCommand implements SimpleCommand {
         }
     }
 
+    private void handleReload(Invocation invocation) {
+        if (!invocation.source().hasPermission("velocitools.command.reload")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        plugin.reload();
+        invocation.source().sendMessage(
+                Component.text("VelociTools configuration reloaded.", NamedTextColor.GREEN));
+    }
+
     private Component formatHistoryEntry(String entry) {
         // Format: "connect:serverName@2024-01-01T00:00:00Z" or "disconnect@2024-01-01T00:00:00Z"
         if (entry.startsWith("connect:")) {
@@ -221,7 +237,7 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "find", "history")
+                    Stream.of("status", "servers", "find", "history", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }

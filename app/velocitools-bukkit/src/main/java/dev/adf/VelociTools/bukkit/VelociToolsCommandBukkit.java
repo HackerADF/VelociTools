@@ -32,6 +32,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
             case "status" -> handleStatus(sender);
             case "servers" -> handleServers(sender);
             case "find" -> handleFind(sender, args);
+            case "reload" -> handleReload(sender);
             default -> sendUsage(sender);
         }
         return true;
@@ -42,6 +43,7 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.YELLOW + " /vt status" + ChatColor.GRAY + " - Network overview");
         sender.sendMessage(ChatColor.YELLOW + " /vt servers" + ChatColor.GRAY + " - Per-server player counts");
         sender.sendMessage(ChatColor.YELLOW + " /vt find <player>" + ChatColor.GRAY + " - Find which server a player is on");
+        sender.sendMessage(ChatColor.YELLOW + " /vt reload" + ChatColor.GRAY + " - Reload configuration and messages");
     }
 
     private void handleStatus(CommandSender sender) {
@@ -127,11 +129,21 @@ public class VelociToolsCommandBukkit implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.RED + "Player '" + args[1] + "' is not online.");
     }
 
+    private void handleReload(CommandSender sender) {
+        if (!sender.hasPermission("velocitools.command.reload")) {
+            sender.sendMessage(ChatColor.RED + "No permission.");
+            return;
+        }
+
+        plugin.reloadConfig();
+        sender.sendMessage(ChatColor.GREEN + "VelociTools configuration reloaded.");
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
-            return Stream.of("status", "servers", "find")
+            return Stream.of("status", "servers", "find", "reload")
                     .filter(s -> s.startsWith(partial))
                     .collect(Collectors.toList());
         }

@@ -39,6 +39,7 @@ public class VelociToolsVelocity {
     private final ProxyServer proxy;
     private final long startMs = System.currentTimeMillis();
 
+    private File dataFolder;
     private final Map<UUID, Deque<String>> history = new ConcurrentHashMap<>();
 
     @Inject
@@ -50,7 +51,7 @@ public class VelociToolsVelocity {
     public void onInit(ProxyInitializeEvent e) {
         proxy.getChannelRegistrar().register(CHANNEL);
 
-        File dataFolder = new File("plugins", "velocitools");
+        dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
 
@@ -158,6 +159,11 @@ public class VelociToolsVelocity {
 
         byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
         proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+    }
+
+    void reload() {
+        cfg = ConfigIO.loadOrCreate(dataFolder);
+        messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
     }
 
     Messages getMessages() {

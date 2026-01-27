@@ -69,6 +69,12 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
         return placeholderFormats;
     }
 
+    public void reloadConfig() {
+        cfg = ConfigIO.loadOrCreate(getDataFolder());
+        messages = Messages.loadOrCreate(getDataFolder(), "messages/en_us.yml");
+        placeholderFormats = PlaceholderFormats.loadOrCreate(getDataFolder());
+    }
+
     private void broadcastStaffAlert(StaffAlert alert) {
         if (alert.alertType == null || messages == null) return;
 
