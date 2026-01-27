@@ -10,7 +10,9 @@ import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
+import dev.adf.VelociTools.common.messages.Messages;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
+import dev.adf.VelociTools.common.model.StaffAlert;
 import dev.adf.VelociTools.common.util.Json;
 import dev.adf.VelociTools.common.config.VelociToolsConfig;
 import dev.adf.VelociTools.common.proto.MessageEnvelope;
@@ -29,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 @Plugin(id = "velocitools", name = "VelociTools", version = "1.0.0", authors = {"ADF"})
 public class VelociToolsVelocity {
     private VelociToolsConfig cfg;
+    private Messages messages;
 
     public static final MinecraftChannelIdentifier CHANNEL =
             MinecraftChannelIdentifier.create("velocitools", "main");
@@ -49,6 +52,7 @@ public class VelociToolsVelocity {
 
         File dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
+        messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
@@ -64,21 +68,34 @@ public class VelociToolsVelocity {
     }
 
     @Subscribe
-    public void onPreConnect(ServerPreConnectEvent e) {
-        // trakc intent
-    }
-
-    @Subscribe
     public void onServerConnected(ServerConnectedEvent e) {
         UUID uuid = e.getPlayer().getUniqueId();
         String server = e.getServer().getServerInfo().getName();
         addHistory(uuid, "connect:" + server + "@" + Instant.now());
+
+        if (cfg != null && cfg.staffAlerts) {
+            Optional<com.velocitypowered.api.proxy.server.RegisteredServer> prev = e.getPreviousServer();
+            StaffAlert alert;
+            if (prev.isPresent()) {
+                alert = StaffAlert.switchServer(
+                        e.getPlayer().getUsername(),
+                        prev.get().getServerInfo().getName(),
+                        server);
+            } else {
+                alert = StaffAlert.join(e.getPlayer().getUsername(), server);
+            }
+            sendStaffAlert(alert);
+        }
     }
 
     @Subscribe
     public void onDisconnect(DisconnectEvent e) {
         UUID uuid = e.getPlayer().getUniqueId();
         addHistory(uuid, "disconnect@" + Instant.now());
+
+        if (cfg != null && cfg.staffAlerts) {
+            sendStaffAlert(StaffAlert.leave(e.getPlayer().getUsername()));
+        }
     }
 
     private void addHistory(UUID uuid, String entry) {
@@ -130,6 +147,21 @@ public class VelociToolsVelocity {
         byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
 
         proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+    }
+
+    private void sendStaffAlert(StaffAlert alert) {
+        if (cfg == null) return;
+
+        String payloadJson = Json.GSON.toJson(alert);
+        MessageEnvelope env = new MessageEnvelope(Protocol.TYPE_STAFF_ALERT, payloadJson);
+        Protocol.sign(env, cfg.secret);
+
+        byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
+        proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+    }
+
+    Messages getMessages() {
+        return messages;
     }
 
     ProxyServer getProxy() {

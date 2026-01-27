@@ -1,5 +1,6 @@
 package dev.adf.VelociTools.bukkit;
 
+import dev.adf.VelociTools.common.messages.PlaceholderFormats;
 import dev.adf.VelociTools.common.model.NetworkSnapshot;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
@@ -22,38 +23,55 @@ public class VelociToolsExpansion extends PlaceholderExpansion {
     @Override
     public String onRequest(OfflinePlayer player, String params) {
         NetworkSnapshot s = plugin.snapshot();
-        if (s == null) return "0";
+        PlaceholderFormats fmt = plugin.placeholderFormats();
 
         // %velocitools_global_online%
         if (params.equalsIgnoreCase("global_online")) {
-            return String.valueOf(s.globalOnline);
+            String raw = s != null ? String.valueOf(s.globalOnline) : null;
+            return fmt != null ? fmt.format("global_online", raw) : (raw != null ? raw : "0");
         }
 
         // %velocitools_proxy_uptime%
         if (params.equalsIgnoreCase("proxy_uptime")) {
-            return formatDuration(s.proxyUptimeMs);
+            String raw = s != null ? formatDuration(s.proxyUptimeMs) : null;
+            return fmt != null ? fmt.format("proxy_uptime", raw) : (raw != null ? raw : "0s");
         }
 
         // %velocitools_staff_online%
         if (params.equalsIgnoreCase("staff_online")) {
-            return String.valueOf(s.onlineStaff != null ? s.onlineStaff.size() : 0);
+            String raw = s != null ? String.valueOf(s.onlineStaff != null ? s.onlineStaff.size() : 0) : null;
+            return fmt != null ? fmt.format("staff_online", raw) : (raw != null ? raw : "0");
+        }
+
+        // %velocitools_staff_list%
+        if (params.equalsIgnoreCase("staff_list")) {
+            String raw = (s != null && s.onlineStaff != null && !s.onlineStaff.isEmpty())
+                    ? String.join(", ", s.onlineStaff)
+                    : null;
+            return fmt != null ? fmt.format("staff_list", raw) : (raw != null ? raw : "");
         }
 
         // %velocitools_server_online_<server>%
         if (params.toLowerCase().startsWith("server_online_")) {
             String server = params.substring("server_online_".length());
-            Map<String, Integer> m = s.serverOnline;
-            if (m == null) return "0";
-            return String.valueOf(m.getOrDefault(server, 0));
+            String raw = null;
+            if (s != null && s.serverOnline != null) {
+                raw = String.valueOf(s.serverOnline.getOrDefault(server, 0));
+            }
+            return fmt != null ? fmt.format("server_online", raw) : (raw != null ? raw : "0");
         }
 
         // %velocitools_server_players_<server>%
         if (params.toLowerCase().startsWith("server_players_")) {
             String server = params.substring("server_players_".length());
-            if (s.serverPlayers == null) return "";
-            java.util.List<String> players = s.serverPlayers.get(server);
-            if (players == null || players.isEmpty()) return "";
-            return String.join(", ", players);
+            String raw = null;
+            if (s != null && s.serverPlayers != null) {
+                java.util.List<String> players = s.serverPlayers.get(server);
+                if (players != null && !players.isEmpty()) {
+                    raw = String.join(", ", players);
+                }
+            }
+            return fmt != null ? fmt.format("server_players", raw) : (raw != null ? raw : "");
         }
 
         return null;

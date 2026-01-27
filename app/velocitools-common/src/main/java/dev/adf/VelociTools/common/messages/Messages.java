@@ -1,0 +1,118 @@
+package dev.adf.VelociTools.common.messages;
+
+import org.yaml.snakeyaml.Yaml;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Loads messages from a YAML file with dot-notation access and {placeholder} substitution.
+ * Supports &amp; color codes (translation is left to platform-specific code).
+ */
+public final class Messages {
+
+    private final Map<String, String> entries = new LinkedHashMap<>();
+
+    private Messages() {}
+
+    public static Messages loadOrCreate(File dataFolder, String resourcePath) {
+        File dir = new File(dataFolder, "messages");
+        if (!dir.exists()) dir.mkdirs();
+
+        File file = new File(dir, "en_us.yml");
+        if (!file.exists()) {
+            writeDefaults(file);
+        }
+
+        Messages m = new Messages();
+        try (InputStream in = new FileInputStream(file)) {
+            Yaml yaml = new Yaml();
+            Map<String, Object> root = yaml.load(in);
+            if (root != null) {
+                flatten("", root, m.entries);
+            }
+        } catch (Exception e) {
+            // Fall back to defaults
+            writeDefaults(file);
+            m.entries.clear();
+            loadFromString(m, defaultYaml());
+        }
+        return m;
+    }
+
+    public String get(String key) {
+        return entries.getOrDefault(key, key);
+    }
+
+    public String get(String key, String... replacements) {
+        String msg = get(key);
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            msg = msg.replace("{" + replacements[i] + "}", replacements[i + 1]);
+        }
+        return msg;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void flatten(String prefix, Map<String, Object> map, Map<String, String> out) {
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            String key = prefix.isEmpty() ? entry.getKey() : prefix + "." + entry.getKey();
+            Object val = entry.getValue();
+            if (val instanceof Map) {
+                flatten(key, (Map<String, Object>) val, out);
+            } else if (val != null) {
+                out.put(key, val.toString());
+            }
+        }
+    }
+
+    private static void loadFromString(Messages m, String yaml) {
+        try {
+            Yaml y = new Yaml();
+            Map<String, Object> root = y.load(yaml);
+            if (root != null) flatten("", root, m.entries);
+        } catch (Exception ignored) {}
+    }
+
+    private static void writeDefaults(File file) {
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write(defaultYaml().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {}
+    }
+
+    private static String defaultYaml() {
+        return """
+                staff_alerts:
+                  join: "&a+ &f{player} &7joined the network &8({server})"
+                  leave: "&c- &f{player} &7left the network"
+                  switch: "&e~ &f{player} &7switched &f{from} &7-> &f{to}"
+
+                commands:
+                  no_permission: "&cNo permission."
+                  no_data: "&cNo network data available yet."
+                  usage_header: "&6&lVelociTools Commands"
+                  status:
+                    header: "&6&lNetwork Status"
+                    online: "&7 Online: &f{value}"
+                    servers: "&7 Servers: &f{value}"
+                    staff: "&7 Staff: &f{value}"
+                    staff_names: " &8({names})"
+                    uptime: "&7 Uptime: &f{value}"
+                  servers:
+                    header: "&6&lServer List"
+                    entry: "&e {name}&8 - &f{count}"
+                    total: "&7 Total: {value}"
+                  find:
+                    found: "&f{player} &7is on &e{server}"
+                    not_found: "&cPlayer '{player}' is not online."
+                  history:
+                    header: "&6&lHistory for {player} &8({count} entries)"
+                    connect: " &a+ &f{server} &8{time}"
+                    disconnect: " &c- &fdisconnected &8{time}"
+                    more: " &8... and {count} more"
+                    no_history: "&cNo history found for '{player}'."
+                    usage: "&cUsage: /vt history <player>"
+                """;
+    }
+}
