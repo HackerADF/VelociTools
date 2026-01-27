@@ -130,6 +130,11 @@ public final class Messages {
 
                 broadcast:
                   format: "&8[&6Broadcast&8] &f{message}"
+
+                socialspy:
+                  format: "&8[&dSPY&8] &d{sender} &7-> &d{recipient}&8: &f{message}"
+                  enabled: "&aSocial spy enabled."
+                  disabled: "&cSocial spy disabled."
                 """;
     }
 }

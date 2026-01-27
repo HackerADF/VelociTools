@@ -11,6 +11,8 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
+import dev.adf.VelociTools.common.messages.Messages;
+
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,9 +22,14 @@ public class MsgCommand implements SimpleCommand {
 
     private final VelociToolsVelocity plugin;
     private final Map<UUID, UUID> lastMessageSender = new ConcurrentHashMap<>();
+    private SocialSpyCommand socialSpy;
 
     public MsgCommand(VelociToolsVelocity plugin) {
         this.plugin = plugin;
+    }
+
+    void setSocialSpy(SocialSpyCommand socialSpy) {
+        this.socialSpy = socialSpy;
     }
 
     @Override
@@ -116,6 +123,26 @@ public class MsgCommand implements SimpleCommand {
                         cfg.soundPitch
                 ));
             } catch (Exception ignored) {}
+        }
+
+        // Social spy notification
+        if (socialSpy != null) {
+            Messages msgs = plugin.getMessages();
+            String spyRaw = msgs.get("socialspy.format",
+                    "sender", sender.getUsername(),
+                    "recipient", target.getUsername(),
+                    "message", message);
+            Component spyComponent = legacy.deserialize(spyRaw);
+
+            for (UUID spyId : socialSpy.getSpyingPlayers()) {
+                if (spyId.equals(sender.getUniqueId()) || spyId.equals(target.getUniqueId())) continue;
+                plugin.getProxy().getPlayer(spyId).ifPresent(spy -> {
+                    if (!sender.hasPermission("velocitools.socialspy.exempt")
+                            && !target.hasPermission("velocitools.socialspy.exempt")) {
+                        spy.sendMessage(spyComponent);
+                    }
+                });
+            }
         }
     }
 

@@ -76,6 +76,8 @@ public class VelociToolsVelocity {
         proxy.getCommandManager().register(vtMeta, new VelociToolsCommand(this));
 
         MsgCommand msgCommand = new MsgCommand(this);
+        SocialSpyCommand socialSpyCommand = new SocialSpyCommand(this);
+        msgCommand.setSocialSpy(socialSpyCommand);
 
         CommandMeta msgMeta = proxy.getCommandManager()
                 .metaBuilder("msg")
@@ -90,6 +92,12 @@ public class VelociToolsVelocity {
                 .plugin(this)
                 .build();
         proxy.getCommandManager().register(replyMeta, new ReplyCommand(msgCommand));
+
+        CommandMeta spyMeta = proxy.getCommandManager()
+                .metaBuilder("socialspy")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(spyMeta, socialSpyCommand);
     }
 
     @Subscribe
