@@ -116,6 +116,12 @@ public final class Messages {
                   broadcast:
                     sent: "&aBroadcast sent to all servers."
                     usage: "&cUsage: /vt broadcast <message>"
+                  kick:
+                    success: "&aKicked &f{player}&a from the network."
+                    not_found: "&cPlayer '{player}' is not online."
+                    usage: "&cUsage: /vt kick <player> [reason]"
+                    default_reason: "Kicked by an administrator."
+                    screen: "&cYou have been kicked.\\n\\n&f{reason}"
                   list:
                     header: "&6&lOnline Players &8({total})"
                     server: " &e{name} &8({count}): &f{players}"

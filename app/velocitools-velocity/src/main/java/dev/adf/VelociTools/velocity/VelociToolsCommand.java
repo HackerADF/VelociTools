@@ -39,6 +39,7 @@ public class VelociToolsCommand implements SimpleCommand {
             case "list" -> handleList(invocation);
             case "find" -> handleFind(invocation, args);
             case "history" -> handleHistory(invocation, args);
+            case "kick" -> handleKick(invocation, args);
             case "broadcast" -> handleBroadcast(invocation, args);
             case "reload" -> handleReload(invocation);
             default -> sendUsage(invocation);
@@ -63,6 +64,9 @@ public class VelociToolsCommand implements SimpleCommand {
         invocation.source().sendMessage(
                 Component.text(" /vt history <player>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Player connection history", NamedTextColor.GRAY)));
+        invocation.source().sendMessage(
+                Component.text(" /vt kick <player> [reason]", NamedTextColor.YELLOW)
+                        .append(Component.text(" - Kick a player from the network", NamedTextColor.GRAY)));
         invocation.source().sendMessage(
                 Component.text(" /vt broadcast <message>", NamedTextColor.YELLOW)
                         .append(Component.text(" - Broadcast to all servers", NamedTextColor.GRAY)));
@@ -245,6 +249,39 @@ public class VelociToolsCommand implements SimpleCommand {
         }
     }
 
+    private void handleKick(Invocation invocation, String[] args) {
+        if (!invocation.source().hasPermission("velocitools.command.kick")) {
+            invocation.source().sendMessage(
+                    Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+
+        if (args.length < 2) {
+            invocation.source().sendMessage(
+                    Component.text("Usage: /vt kick <player> [reason]", NamedTextColor.RED));
+            return;
+        }
+
+        Messages msgs = plugin.getMessages();
+        Optional<Player> target = plugin.getProxy().getPlayer(args[1]);
+        if (target.isEmpty()) {
+            invocation.source().sendMessage(
+                    Component.text("Player '" + args[1] + "' is not online.", NamedTextColor.RED));
+            return;
+        }
+
+        String reason = args.length > 2
+                ? String.join(" ", Arrays.copyOfRange(args, 2, args.length))
+                : msgs.get("commands.kick.default_reason");
+
+        String kickScreen = msgs.get("commands.kick.screen", "reason", reason);
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
+        target.get().disconnect(legacy.deserialize(kickScreen));
+
+        String success = msgs.get("commands.kick.success", "player", target.get().getUsername());
+        invocation.source().sendMessage(legacy.deserialize(success));
+    }
+
     private void handleBroadcast(Invocation invocation, String[] args) {
         if (!invocation.source().hasPermission("velocitools.command.broadcast")) {
             invocation.source().sendMessage(
@@ -306,12 +343,13 @@ public class VelociToolsCommand implements SimpleCommand {
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0].toLowerCase() : "";
             return CompletableFuture.completedFuture(
-                    Stream.of("status", "servers", "list", "find", "history", "broadcast", "reload")
+                    Stream.of("status", "servers", "list", "find", "history", "kick", "broadcast", "reload")
                             .filter(s -> s.startsWith(partial))
                             .collect(Collectors.toList()));
         }
 
-        if ((args[0].equalsIgnoreCase("history") || args[0].equalsIgnoreCase("find"))
+        String sub = args[0].toLowerCase();
+        if ((sub.equals("history") || sub.equals("find") || sub.equals("kick"))
                 && args.length == 2) {
             String partial = args[1].toLowerCase();
             return CompletableFuture.completedFuture(
