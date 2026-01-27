@@ -37,6 +37,10 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
         if ("CHANGE_ME_LONG_RANDOM_SECRET".equals(cfg.secret)) {
             getLogger().warning("VelociTools secret is default! Change plugins/VelociTools/config.json on ALL servers + proxy.");
         }
+
+        VelociToolsCommandBukkit cmdHandler = new VelociToolsCommandBukkit(this);
+        getCommand("vt").setExecutor(cmdHandler);
+        getCommand("vt").setTabCompleter(cmdHandler);
     }
 
     @Override
