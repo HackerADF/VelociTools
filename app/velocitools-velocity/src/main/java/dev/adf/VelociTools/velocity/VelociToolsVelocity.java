@@ -17,6 +17,7 @@ import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 
 import com.velocitypowered.api.event.player.PlayerChatEvent;
 
+import dev.adf.VelociTools.common.config.AnnouncementConfig;
 import dev.adf.VelociTools.common.config.MessagingConfig;
 import dev.adf.VelociTools.common.config.StaffChatConfig;
 import dev.adf.VelociTools.common.messages.Messages;
@@ -48,6 +49,7 @@ public class VelociToolsVelocity {
     private StaffChatConfig staffChatConfig;
     private MaintenanceManager maintenance;
     private WhitelistManager whitelist;
+    private AnnouncementScheduler announcements;
     private StaffChatCommand staffChatCommand;
 
     public static final MinecraftChannelIdentifier CHANNEL =
@@ -76,6 +78,10 @@ public class VelociToolsVelocity {
         staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);
         maintenance = new MaintenanceManager(dataFolder);
         whitelist = new WhitelistManager(dataFolder);
+
+        AnnouncementConfig announcementConfig = AnnouncementConfig.loadOrCreate(dataFolder);
+        announcements = new AnnouncementScheduler(this, announcementConfig);
+        announcements.start();
 
         int interval = Math.max(1, cfg.pushIntervalSeconds);
         proxy.getScheduler().buildTask(this, () -> pushSnapshotToAllBackends())
@@ -396,6 +402,11 @@ public class VelociToolsVelocity {
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
         staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);
+
+        AnnouncementConfig announcementConfig = AnnouncementConfig.loadOrCreate(dataFolder);
+        if (announcements != null) {
+            announcements.reload(announcementConfig);
+        }
     }
 
     Messages getMessages() {
