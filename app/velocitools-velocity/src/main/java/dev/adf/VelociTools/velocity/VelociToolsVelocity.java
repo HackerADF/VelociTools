@@ -34,6 +34,8 @@ import dev.adf.VelociTools.common.util.ConfigIO;
 
 import com.velocitypowered.api.command.CommandMeta;
 
+import org.slf4j.Logger;
+
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -43,6 +45,7 @@ import java.util.concurrent.TimeUnit;
 
 @Plugin(id = "velocitools", name = "VelociTools", version = "1.0.0", authors = {"ADF"})
 public class VelociToolsVelocity {
+    private final Logger logger;
     private VelociToolsConfig cfg;
     private Messages messages;
     private MessagingConfig messagingConfig;
@@ -63,8 +66,9 @@ public class VelociToolsVelocity {
     private final Map<String, ServerHealth> healthCache = new ConcurrentHashMap<>();
 
     @Inject
-    public VelociToolsVelocity(ProxyServer proxy) {
+    public VelociToolsVelocity(ProxyServer proxy, Logger logger) {
         this.proxy = proxy;
+        this.logger = logger;
     }
 
     @Subscribe
@@ -73,6 +77,15 @@ public class VelociToolsVelocity {
 
         dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
+
+        if (VelociToolsConfig.DEFAULT_SECRET.equals(cfg.secret)) {
+            logger.warn("==============================================");
+            logger.warn("VelociTools is using the DEFAULT SECRET!");
+            logger.warn("Change 'secret' in plugins/velocitools/config.json");
+            logger.warn("Use the SAME secret on proxy and all servers.");
+            logger.warn("==============================================");
+        }
+
         messages = Messages.loadOrCreate(dataFolder, "messages/en_us.yml");
         messagingConfig = MessagingConfig.loadOrCreate(dataFolder);
         staffChatConfig = StaffChatConfig.loadOrCreate(dataFolder);

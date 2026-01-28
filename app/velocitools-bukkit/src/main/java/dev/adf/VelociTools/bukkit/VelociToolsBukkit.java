@@ -45,8 +45,12 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
             getLogger().warning("PlaceholderAPI not found; placeholders disabled.");
         }
 
-        if ("CHANGE_ME_LONG_RANDOM_SECRET".equals(cfg.secret)) {
-            getLogger().warning("VelociTools secret is default! Change plugins/VelociTools/config.json on ALL servers + proxy.");
+        if (VelociToolsConfig.DEFAULT_SECRET.equals(cfg.secret)) {
+            getLogger().warning("==============================================");
+            getLogger().warning("VelociTools is using the DEFAULT SECRET!");
+            getLogger().warning("Change 'secret' in plugins/velocitools/config.json");
+            getLogger().warning("Use the SAME secret on proxy and all servers.");
+            getLogger().warning("==============================================");
         }
 
         VelociToolsCommandBukkit cmdHandler = new VelociToolsCommandBukkit(this);
