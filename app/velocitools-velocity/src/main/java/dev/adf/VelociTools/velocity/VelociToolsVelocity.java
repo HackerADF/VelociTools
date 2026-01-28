@@ -76,9 +76,11 @@ public class VelociToolsVelocity {
     @Subscribe
     public void onInit(ProxyInitializeEvent e) {
         proxy.getChannelRegistrar().register(CHANNEL);
+        logger.info("[Debug] Registered plugin message channel: {}", CHANNEL.getId());
 
         dataFolder = new File("plugins", "velocitools");
         cfg = ConfigIO.loadOrCreate(dataFolder);
+        logger.info("[Debug] Secret starts with: {}...", cfg.secret.substring(0, Math.min(8, cfg.secret.length())));
 
         if (VelociToolsConfig.DEFAULT_SECRET.equals(cfg.secret)) {
             logger.warn("==============================================");
@@ -277,7 +279,8 @@ public class VelociToolsVelocity {
     @Subscribe
     public void onPlayerChat(PlayerChatEvent e) {
         if (staffChatCommand == null || !staffChatCommand.isToggled(e.getPlayer().getUniqueId())) return;
-        e.setResult(PlayerChatEvent.ChatResult.denied());
+        // Can't cancel signed chat messages in 1.19.1+, so just forward to staff chat as well
+        // The message will appear in both regular chat AND staff chat
         sendStaffChat(e.getPlayer(), e.getMessage());
     }
 
@@ -380,12 +383,22 @@ public class VelociToolsVelocity {
 
         byte[] bytes = Json.GSON.toJson(env).getBytes(StandardCharsets.UTF_8);
 
+        int playerCount = 0;
         if (broadcast.targetServer != null) {
-            proxy.getServer(broadcast.targetServer).ifPresent(server ->
-                    server.getPlayersConnected().forEach(player ->
-                            player.sendPluginMessage(CHANNEL, bytes)));
+            var serverOpt = proxy.getServer(broadcast.targetServer);
+            if (serverOpt.isPresent()) {
+                for (Player p : serverOpt.get().getPlayersConnected()) {
+                    p.sendPluginMessage(CHANNEL, bytes);
+                    playerCount++;
+                }
+            }
+            logger.info("[Debug] Broadcast to server {} sent via {} players", broadcast.targetServer, playerCount);
         } else {
-            proxy.getAllPlayers().forEach(player -> player.sendPluginMessage(CHANNEL, bytes));
+            for (Player p : proxy.getAllPlayers()) {
+                p.sendPluginMessage(CHANNEL, bytes);
+                playerCount++;
+            }
+            logger.info("[Debug] Broadcast to all servers sent via {} players", playerCount);
         }
     }
 

@@ -37,6 +37,8 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
 
         getServer().getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+        getLogger().info("[Debug] Registered plugin message channel: " + CHANNEL);
+        getLogger().info("[Debug] Secret starts with: " + cfg.secret.substring(0, Math.min(8, cfg.secret.length())) + "...");
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new VelociToolsExpansion(this).register();
@@ -160,21 +162,34 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
 
     @Override
     public void onPluginMessageReceived(String channel, org.bukkit.entity.Player player, byte[] message) {
-        if (!CHANNEL.equalsIgnoreCase(channel)) return;
-        if (cfg == null) return;
+        getLogger().info("[Debug] Received plugin message on channel: " + channel + " (expected: " + CHANNEL + ")");
+
+        if (!CHANNEL.equalsIgnoreCase(channel)) {
+            getLogger().info("[Debug] Channel mismatch, ignoring");
+            return;
+        }
+        if (cfg == null) {
+            getLogger().warning("[Debug] Config is null!");
+            return;
+        }
 
         try {
             String json = new String(message, StandardCharsets.UTF_8);
+            getLogger().info("[Debug] Message JSON (first 200 chars): " + json.substring(0, Math.min(200, json.length())));
+
             MessageEnvelope env = Json.GSON.fromJson(json, MessageEnvelope.class);
             if (env == null) {
                 getLogger().warning("[Debug] Received null envelope");
                 return;
             }
 
+            getLogger().info("[Debug] Envelope type: " + env.type + ", ts: " + env.ts + ", sig present: " + (env.sig != null));
+
             boolean ok = Protocol.verify(env, cfg.secret, cfg.replayWindowSeconds);
             if (!ok) {
                 getLogger().warning("[Debug] Message verification failed for type: " + env.type +
-                    " (ts delta: " + (System.currentTimeMillis() - env.ts) + "ms)");
+                    " (ts delta: " + (System.currentTimeMillis() - env.ts) + "ms, window: " + cfg.replayWindowSeconds + "s)");
+                getLogger().warning("[Debug] Secret starts with: " + cfg.secret.substring(0, Math.min(8, cfg.secret.length())) + "...");
                 return;
             }
 

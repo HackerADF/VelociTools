@@ -179,8 +179,8 @@ public final class Messages {
                   disabled: "&cSocial spy disabled."
 
                 staffchat:
-                  toggle_on: "&aStaff chat enabled. All messages will go to staff chat."
-                  toggle_off: "&cStaff chat disabled. Messages will go to normal chat."
+                  toggle_on: "&aStaff chat relay enabled. Your messages will also appear in staff chat."
+                  toggle_off: "&cStaff chat relay disabled. Use /sc <message> for staff-only chat."
 
                 stafflist:
                   header: "&6&lOnline Staff &8({count})"
