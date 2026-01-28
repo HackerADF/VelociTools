@@ -64,6 +64,8 @@ public class VelociToolsVelocity {
     private File dataFolder;
     private final Map<UUID, Deque<String>> history = new ConcurrentHashMap<>();
     private final Map<String, ServerHealth> healthCache = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> joinTimes = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> serverJoinTimes = new ConcurrentHashMap<>();
 
     @Inject
     public VelociToolsVelocity(ProxyServer proxy, Logger logger) {
@@ -139,6 +141,24 @@ public class VelociToolsVelocity {
                 .plugin(this)
                 .build();
         proxy.getCommandManager().register(scMeta, staffChatCommand);
+
+        // Staff chat toggle aliases
+        StaffChatToggleCommand toggleCommand = new StaffChatToggleCommand(staffChatCommand, this);
+        CommandMeta toggleMeta = proxy.getCommandManager()
+                .metaBuilder("sctoggle")
+                .aliases("staffchattoggle", "togglestaffchat")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(toggleMeta, toggleCommand);
+
+        // Staff list command
+        StaffListCommand staffListCommand = new StaffListCommand(this);
+        CommandMeta staffListMeta = proxy.getCommandManager()
+                .metaBuilder("stafflist")
+                .aliases("staff")
+                .plugin(this)
+                .build();
+        proxy.getCommandManager().register(staffListMeta, staffListCommand);
     }
 
     @Subscribe
@@ -146,6 +166,11 @@ public class VelociToolsVelocity {
         UUID uuid = e.getPlayer().getUniqueId();
         String server = e.getServer().getServerInfo().getName();
         addHistory(uuid, "connect:" + server + "@" + Instant.now());
+
+        // Track join time on first server connection
+        joinTimes.putIfAbsent(uuid, System.currentTimeMillis());
+        // Track server join time (reset on every server switch)
+        serverJoinTimes.put(uuid, System.currentTimeMillis());
 
         if (cfg != null && cfg.staffAlerts) {
             Optional<com.velocitypowered.api.proxy.server.RegisteredServer> prev = e.getPreviousServer();
@@ -166,6 +191,10 @@ public class VelociToolsVelocity {
     public void onDisconnect(DisconnectEvent e) {
         UUID uuid = e.getPlayer().getUniqueId();
         addHistory(uuid, "disconnect@" + Instant.now());
+
+        // Clean up join times
+        joinTimes.remove(uuid);
+        serverJoinTimes.remove(uuid);
 
         if (cfg != null && cfg.staffAlerts) {
             sendStaffAlert(StaffAlert.leave(e.getPlayer().getUsername()));
@@ -450,6 +479,14 @@ public class VelociToolsVelocity {
         return history.get(uuid);
     }
 
+    long getJoinTime(UUID uuid) {
+        return joinTimes.getOrDefault(uuid, System.currentTimeMillis());
+    }
+
+    long getServerJoinTime(UUID uuid) {
+        return serverJoinTimes.getOrDefault(uuid, System.currentTimeMillis());
+    }
+
     UUID findUuidByName(String name) {
         for (Map.Entry<UUID, Deque<String>> entry : history.entrySet()) {
             Optional<com.velocitypowered.api.proxy.Player> player = proxy.getPlayer(entry.getKey());
@@ -459,5 +496,18 @@ public class VelociToolsVelocity {
         }
         // Player may be offline — check all tracked UUIDs via proxy's cache
         return null;
+    }
+
+    String resolvePlayerGroup(Player player) {
+        try {
+            net.luckperms.api.LuckPerms lp = net.luckperms.api.LuckPermsProvider.get();
+            net.luckperms.api.model.user.User user = lp.getUserManager().getUser(player.getUniqueId());
+            if (user != null) {
+                return user.getPrimaryGroup();
+            }
+        } catch (Exception ignored) {
+            // LuckPerms not installed or not available
+        }
+        return "default";
     }
 }

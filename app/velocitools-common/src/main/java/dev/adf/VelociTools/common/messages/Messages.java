@@ -181,6 +181,11 @@ public final class Messages {
                 staffchat:
                   toggle_on: "&aStaff chat enabled. All messages will go to staff chat."
                   toggle_off: "&cStaff chat disabled. Messages will go to normal chat."
+
+                stafflist:
+                  header: "&6&lOnline Staff &8({count})"
+                  entry: "  &f{player} &8- &7{server} &8(&7{time}&8)"
+                  empty: "&7No staff members online."
                 """;
     }
 }

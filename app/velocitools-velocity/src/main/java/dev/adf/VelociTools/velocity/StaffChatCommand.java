@@ -51,6 +51,14 @@ public class StaffChatCommand implements SimpleCommand {
         return toggled.contains(uuid);
     }
 
+    void addToggled(UUID uuid) {
+        toggled.add(uuid);
+    }
+
+    void removeToggled(UUID uuid) {
+        toggled.remove(uuid);
+    }
+
     @Override
     public CompletableFuture<List<String>> suggestAsync(Invocation invocation) {
         return CompletableFuture.completedFuture(Collections.emptyList());

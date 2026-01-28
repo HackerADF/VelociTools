@@ -166,10 +166,19 @@ public class VelociToolsBukkit extends JavaPlugin implements PluginMessageListen
         try {
             String json = new String(message, StandardCharsets.UTF_8);
             MessageEnvelope env = Json.GSON.fromJson(json, MessageEnvelope.class);
-            if (env == null) return;
+            if (env == null) {
+                getLogger().warning("[Debug] Received null envelope");
+                return;
+            }
 
             boolean ok = Protocol.verify(env, cfg.secret, cfg.replayWindowSeconds);
-            if (!ok) return;
+            if (!ok) {
+                getLogger().warning("[Debug] Message verification failed for type: " + env.type +
+                    " (ts delta: " + (System.currentTimeMillis() - env.ts) + "ms)");
+                return;
+            }
+
+            getLogger().info("[Debug] Received valid message type: " + env.type);
 
             if (Protocol.TYPE_SNAPSHOT_PUSH.equalsIgnoreCase(env.type)) {
                 NetworkSnapshot snap = Json.GSON.fromJson(env.payloadJson, NetworkSnapshot.class);
